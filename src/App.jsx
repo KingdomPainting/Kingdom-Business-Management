@@ -3549,10 +3549,10 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
           <PreparedBy/>
         </div>
         <table style={{width:'100%',borderCollapse:'collapse',marginBottom:24}}>
+          {/* No per-room amounts — pricing is summarised in the totals below. */}
           <thead><tr>
             <th style={thStyle}>Item</th>
             <th style={thStyle}>Description</th>
-            <th style={{...thStyle,textAlign:'right'}}>Amount</th>
           </tr></thead>
           <tbody>
             {rooms.map(r=>{
@@ -3577,19 +3577,13 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
     customScopeLines(r).forEach(l=>surfaces.push(l));
               const mats=roomMaterials(r);
               const supplyCost=calcRoomSupplyCost(r,supplies||[]);
-              const matTotal=mats.reduce((s,m)=>s+m.lineCost,0)+supplyCost;
               const secHead={fontSize:10,fontWeight:700,color:'#888',textTransform:'uppercase',letterSpacing:'0.04em'};
               return (
                 <tr key={r.id}>
                   {/* Item names what is being charged; the room name heads the description. */}
                   <td style={{...tdStyle,fontWeight:600,whiteSpace:'nowrap',verticalAlign:'top'}}>{r.excludePaintCost?'Labour':'Labour & Materials'}</td>
-                  <td colSpan={2} style={tdStyle}>
-                    {/* One combined amount for the room — labour plus materials — on
-                        the room name line, under the Amount column. */}
-                    <div style={{display:'flex',justifyContent:'space-between',gap:16,marginBottom:4}}>
-                      <p style={{fontWeight:600}}>{r.name}</p>
-                      <span style={{fontWeight:600,whiteSpace:'nowrap'}}>{fmtCAD(c.cost+matTotal)}</span>
-                    </div>
+                  <td style={tdStyle}>
+                    <p style={{fontWeight:600,marginBottom:4}}>{r.name}</p>
                     <p style={secHead}>Labour</p>
                     {prepItems.length>0&&<p style={{fontSize:11,marginBottom:4}}><strong>Prep:</strong> {prepItems.join(', ')}</p>}
                     {surfaces.map((s,i)=><p key={i} style={{fontSize:11,color:'#444'}}>{s}</p>)}
@@ -4915,7 +4909,8 @@ function buildBidProposalHtml(client,rooms,settings,totals,paints,ceilPaints,pri
   if(client.phone) html+=`<p style="color:#666">${client.phone}</p>`;
   if(client.email) html+=`<p style="color:#666">${client.email}</p>`;
   html+='</div>'+preparedByHtml()+'</div>';
-  html+='<table><thead><tr><th>Item</th><th>Description</th><th style="text-align:right">Amount</th></tr></thead><tbody>';
+  // No per-room amounts — pricing is summarised in the totals below.
+  html+='<table><thead><tr><th>Item</th><th>Description</th></tr></thead><tbody>';
   rooms.forEach(r=>{
     const c=calcRoom(r,settings);
     const lines=[],prepItems=[];
@@ -4942,13 +4937,10 @@ function buildBidProposalHtml(client,rooms,settings,totals,paints,ceilPaints,pri
     if(r.prep?.custom) prepItems.push(r.prep.custom);
     const mats=roomMaterials(r);
     const supplyCost=calcRoomSupplyCost(r,supplies||[]);
-    const matTotal=mats.reduce((s,m)=>s+m.lineCost,0)+supplyCost;
     const secHead='font-size:10px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:0.04em';
     // Item names what is being charged; the room name heads the description.
-    html+=`<tr><td style="font-weight:600;white-space:nowrap;vertical-align:top">${r.excludePaintCost?'Labour':'Labour &amp; Materials'}</td><td colspan="2">`;
-    // One combined amount for the room — labour plus materials — on the room
-    // name line, under the Amount column.
-    html+=`<div style="display:flex;justify-content:space-between;gap:16px;margin-bottom:4px"><span style="font-weight:600">${r.name}</span><span style="font-weight:600;white-space:nowrap">${fmtC(c.cost+matTotal)}</span></div>`;
+    html+=`<tr><td style="font-weight:600;white-space:nowrap;vertical-align:top">${r.excludePaintCost?'Labour':'Labour &amp; Materials'}</td><td>`;
+    html+=`<p style="font-weight:600;margin-bottom:4px">${r.name}</p>`;
     html+=`<p style="${secHead}">Labour</p>`;
     if(prepItems.length) html+=`<p style="margin-bottom:4px"><strong>Prep:</strong> ${prepItems.join(', ')}</p>`;
     html+=`<p>${lines.join('<br>')}</p>`;

@@ -3549,13 +3549,14 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
           <PreparedBy/>
         </div>
         <table style={{width:'100%',borderCollapse:'collapse',marginBottom:24}}>
-          {/* No per-room amounts — pricing is summarised in the totals below. */}
+          {/* Rooms carry no individual price — the subtotal sits against the first row. */}
           <thead><tr>
             <th style={thStyle}>Item</th>
             <th style={thStyle}>Description</th>
+            <th style={{...thStyle,textAlign:'right'}}>Amount</th>
           </tr></thead>
           <tbody>
-            {rooms.map(r=>{
+            {rooms.map((r,ri)=>{
               const c=calcRoom(r,settings);
               const prepItems=Object.entries(r.prep).filter(([k,v])=>v&&k!=='custom').map(([k])=>prepLabelsMap[k]||k).filter(Boolean);
               if(r.prep?.custom) prepItems.push(r.prep.custom);
@@ -3599,6 +3600,10 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
                         {supplyCost>0&&<p style={{fontSize:11,color:'#444'}}>Supplies</p>}
                       </div>
                     )}
+                  </td>
+                  {/* The subtotal covers every room, so it shows once, on the first row. */}
+                  <td style={{...tdStyle,textAlign:'right',verticalAlign:'top',fontWeight:600,whiteSpace:'nowrap'}}>
+                    {ri===0?fmtCAD(totals.discounted+(totals.materialCost||0)):''}
                   </td>
                 </tr>
               );
@@ -4909,9 +4914,9 @@ function buildBidProposalHtml(client,rooms,settings,totals,paints,ceilPaints,pri
   if(client.phone) html+=`<p style="color:#666">${client.phone}</p>`;
   if(client.email) html+=`<p style="color:#666">${client.email}</p>`;
   html+='</div>'+preparedByHtml()+'</div>';
-  // No per-room amounts — pricing is summarised in the totals below.
-  html+='<table><thead><tr><th>Item</th><th>Description</th></tr></thead><tbody>';
-  rooms.forEach(r=>{
+  // Rooms carry no individual price — the subtotal sits against the first row.
+  html+='<table><thead><tr><th>Item</th><th>Description</th><th style="text-align:right">Amount</th></tr></thead><tbody>';
+  rooms.forEach((r,ri)=>{
     const c=calcRoom(r,settings);
     const lines=[],prepItems=[];
     if(r.ceiling?.enabled && r.ceiling.removeStucco && c.ceilSqft && !surfOff(r,'removeStucco')) lines.push(`Removing ${fmtN(c.ceilSqft)} square feet of stucco ceiling`);
@@ -4954,7 +4959,9 @@ function buildBidProposalHtml(client,rooms,settings,totals,paints,ceilPaints,pri
       if(supplyCost>0) html+=`<p style="font-size:11px;color:#444">Supplies</p>`;
       html+=`</div>`;
     }
-    html+=`</td></tr>`;
+    // The subtotal covers every room, so it shows once, on the first row.
+    const amt = ri===0 ? fmtC(totals.discounted+(totals.materialCost||0)) : '';
+    html+=`</td><td style="text-align:right;vertical-align:top;font-weight:600;white-space:nowrap">${amt}</td></tr>`;
   });
   html+='</tbody></table>';
   html+=`<div style="margin-top:24px;padding-top:16px" class="border-gold"><table style="width:auto;margin-left:auto"><tr><td style="text-align:right;padding:4px 16px;color:#888">Subtotal</td><td style="text-align:right;padding:4px 0;font-weight:600">${fmtC(totals.discounted+(totals.materialCost||0))}</td></tr>`;

@@ -3115,7 +3115,14 @@ function RoomCard({room,settings,onChange,onRemove,primers,paints,ceilPaints,col
             </div>
           </div>
           <div style={{padding:'14px 16px'}}>
-            <p style={{fontSize:10,fontWeight:600,textTransform:'uppercase',letterSpacing:'0.05em',color:'var(--muted-fg)',marginBottom:8}}>Paint Selections</p>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:8}}>
+              <p style={{fontSize:10,fontWeight:600,textTransform:'uppercase',letterSpacing:'0.05em',color:'var(--muted-fg)'}}>Paint Selections</p>
+              {/* Keeps the paint quantities in the Breakdown but leaves their cost out of the estimate. */}
+              <label style={{display:'flex',alignItems:'center',gap:5,fontSize:11,color:'var(--muted-fg)',whiteSpace:'nowrap',cursor:'pointer'}}>
+                <input type='checkbox' checked={!!room.excludePaintCost} onChange={e=>u({excludePaintCost:e.target.checked})}/>
+                Don&rsquo;t charge for paint
+              </label>
+            </div>
             {room.walls.enabled&&<>
               <PaintRow label='Walls' prod={room.paint.wallProduct} colour={room.paint.wallColour} sheen={room.paint.wallSheen} products={(paints||[]).map(p=>p.n)} colours={coloursForProd(room.paint.wallProduct)} onProd={v=>up({wallProduct:v})} onColour={v=>up({wallColour:v})} onSheen={v=>up({wallSheen:v})} {...syncProps('walls')}/>
               {room.walls.coats===3&&<div style={{marginTop:-6,marginBottom:10}}><p style={{fontSize:11,fontWeight:500,color:'var(--muted-fg)',marginBottom:4}}>Walls Primer</p><select value={room.paint.wallsPrimer||''} onChange={e=>up({wallsPrimer:e.target.value})} style={{width:'100%',fontSize:11,padding:'4px 6px',border:'1px solid var(--border)',borderRadius:4,background:'var(--card)'}}><option value=''>— Select Primer —</option>{(primers||[]).map(p=><option key={p.n} value={p.n}>{p.n}</option>)}</select></div>}
@@ -3574,21 +3581,21 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
               const secHead={fontSize:10,fontWeight:700,color:'#888',textTransform:'uppercase',letterSpacing:'0.04em'};
               return (
                 <tr key={r.id}>
-                  <td style={{...tdStyle,fontWeight:600,whiteSpace:'nowrap',verticalAlign:'top'}}>{r.name}</td>
+                  {/* Item names what is being charged; the room name heads the description. */}
+                  <td style={{...tdStyle,fontWeight:600,whiteSpace:'nowrap',verticalAlign:'top'}}>{r.excludePaintCost?'Labour':'Labour & Materials'}</td>
                   <td colSpan={2} style={tdStyle}>
-                    {/* Labour — cost on the section header line, under the Amount column */}
-                    <div style={{display:'flex',justifyContent:'space-between',gap:16,marginBottom:2}}>
-                      <p style={secHead}>Labour</p>
-                      <span style={{fontWeight:600,whiteSpace:'nowrap'}}>{fmtCAD(c.cost)}</span>
+                    {/* One combined amount for the room — labour plus materials — on
+                        the room name line, under the Amount column. */}
+                    <div style={{display:'flex',justifyContent:'space-between',gap:16,marginBottom:4}}>
+                      <p style={{fontWeight:600}}>{r.name}</p>
+                      <span style={{fontWeight:600,whiteSpace:'nowrap'}}>{fmtCAD(c.cost+matTotal)}</span>
                     </div>
+                    <p style={secHead}>Labour</p>
                     {prepItems.length>0&&<p style={{fontSize:11,marginBottom:4}}><strong>Prep:</strong> {prepItems.join(', ')}</p>}
                     {surfaces.map((s,i)=><p key={i} style={{fontSize:11,color:'#444'}}>{s}</p>)}
                     {(mats.length>0||supplyCost>0)&&(
                       <div style={{marginTop:6,paddingTop:6,borderTop:'1px dashed #e5e5e5'}}>
-                        <div style={{display:'flex',justifyContent:'space-between',gap:16,marginBottom:2}}>
-                          <p style={secHead}>Materials</p>
-                          <span style={{fontWeight:600,whiteSpace:'nowrap'}}>{fmtCAD(matTotal)}</span>
-                        </div>
+                        <p style={secHead}>Materials</p>
                         {mats.map((m,i)=>(
                           <p key={i} style={{fontSize:11,color:'#444',display:'flex',gap:4,alignItems:'center',flexWrap:'wrap'}}>
                             <span>{m.surface}: {m.product}{m.colour?` — ${m.colour}`:''}{m.qtyLong?` (${m.qtyLong})`:''}</span>
@@ -4937,14 +4944,17 @@ function buildBidProposalHtml(client,rooms,settings,totals,paints,ceilPaints,pri
     const supplyCost=calcRoomSupplyCost(r,supplies||[]);
     const matTotal=mats.reduce((s,m)=>s+m.lineCost,0)+supplyCost;
     const secHead='font-size:10px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:0.04em';
-    html+=`<tr><td style="font-weight:600;white-space:nowrap;vertical-align:top">${r.name}</td><td colspan="2">`;
-    // Labour — cost on the section header line, under the Amount column
-    html+=`<div style="display:flex;justify-content:space-between;gap:16px;margin-bottom:2px"><span style="${secHead}">Labour</span><span style="font-weight:600;white-space:nowrap">${fmtC(c.cost)}</span></div>`;
+    // Item names what is being charged; the room name heads the description.
+    html+=`<tr><td style="font-weight:600;white-space:nowrap;vertical-align:top">${r.excludePaintCost?'Labour':'Labour &amp; Materials'}</td><td colspan="2">`;
+    // One combined amount for the room — labour plus materials — on the room
+    // name line, under the Amount column.
+    html+=`<div style="display:flex;justify-content:space-between;gap:16px;margin-bottom:4px"><span style="font-weight:600">${r.name}</span><span style="font-weight:600;white-space:nowrap">${fmtC(c.cost+matTotal)}</span></div>`;
+    html+=`<p style="${secHead}">Labour</p>`;
     if(prepItems.length) html+=`<p style="margin-bottom:4px"><strong>Prep:</strong> ${prepItems.join(', ')}</p>`;
     html+=`<p>${lines.join('<br>')}</p>`;
     if(mats.length||supplyCost>0){
       html+=`<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #e5e5e5">`;
-      html+=`<div style="display:flex;justify-content:space-between;gap:16px;margin-bottom:2px"><span style="${secHead}">Materials</span><span style="font-weight:600;white-space:nowrap">${fmtC(matTotal)}</span></div>`;
+      html+=`<p style="${secHead}">Materials</p>`;
       mats.forEach(m=>{
         const sw=m.hex?`<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${m.hex};border:1px solid #ccc;margin:0 3px;vertical-align:middle"></span>`:'';
         html+=`<p style="font-size:11px;color:#444">${m.surface}: ${m.product}${m.colour?` — ${m.colour}`:''}${sw}${m.qtyLong?` (${m.qtyLong})`:''}</p>`;

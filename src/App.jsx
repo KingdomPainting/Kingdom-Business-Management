@@ -3115,7 +3115,14 @@ function RoomCard({room,settings,onChange,onRemove,primers,paints,ceilPaints,col
             </div>
           </div>
           <div style={{padding:'14px 16px'}}>
-            <p style={{fontSize:10,fontWeight:600,textTransform:'uppercase',letterSpacing:'0.05em',color:'var(--muted-fg)',marginBottom:8}}>Paint Selections</p>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:8}}>
+              <p style={{fontSize:10,fontWeight:600,textTransform:'uppercase',letterSpacing:'0.05em',color:'var(--muted-fg)'}}>Paint Selections</p>
+              {/* Keeps the paint quantities in the Breakdown but leaves their cost out of the estimate. */}
+              <label style={{display:'flex',alignItems:'center',gap:5,fontSize:11,color:'var(--muted-fg)',whiteSpace:'nowrap',cursor:'pointer'}}>
+                <input type='checkbox' checked={!!room.excludePaintCost} onChange={e=>u({excludePaintCost:e.target.checked})}/>
+                Don&rsquo;t charge for paint
+              </label>
+            </div>
             {room.walls.enabled&&<>
               <PaintRow label='Walls' prod={room.paint.wallProduct} colour={room.paint.wallColour} sheen={room.paint.wallSheen} products={(paints||[]).map(p=>p.n)} colours={coloursForProd(room.paint.wallProduct)} onProd={v=>up({wallProduct:v})} onColour={v=>up({wallColour:v})} onSheen={v=>up({wallSheen:v})} {...syncProps('walls')}/>
               {room.walls.coats===3&&<div style={{marginTop:-6,marginBottom:10}}><p style={{fontSize:11,fontWeight:500,color:'var(--muted-fg)',marginBottom:4}}>Walls Primer</p><select value={room.paint.wallsPrimer||''} onChange={e=>up({wallsPrimer:e.target.value})} style={{width:'100%',fontSize:11,padding:'4px 6px',border:'1px solid var(--border)',borderRadius:4,background:'var(--card)'}}><option value=''>— Select Primer —</option>{(primers||[]).map(p=><option key={p.n} value={p.n}>{p.n}</option>)}</select></div>}
@@ -3574,8 +3581,10 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
               const secHead={fontSize:10,fontWeight:700,color:'#888',textTransform:'uppercase',letterSpacing:'0.04em'};
               return (
                 <tr key={r.id}>
-                  <td style={{...tdStyle,fontWeight:600,whiteSpace:'nowrap',verticalAlign:'top'}}>{r.name}</td>
+                  {/* Item names what is being charged; the room name heads the description. */}
+                  <td style={{...tdStyle,fontWeight:600,whiteSpace:'nowrap',verticalAlign:'top'}}>{r.excludePaintCost?'Labour':'Labour & Materials'}</td>
                   <td colSpan={2} style={tdStyle}>
+                    <p style={{fontWeight:600,marginBottom:4}}>{r.name}</p>
                     {/* Labour — cost on the section header line, under the Amount column */}
                     <div style={{display:'flex',justifyContent:'space-between',gap:16,marginBottom:2}}>
                       <p style={secHead}>Labour</p>
@@ -4937,7 +4946,9 @@ function buildBidProposalHtml(client,rooms,settings,totals,paints,ceilPaints,pri
     const supplyCost=calcRoomSupplyCost(r,supplies||[]);
     const matTotal=mats.reduce((s,m)=>s+m.lineCost,0)+supplyCost;
     const secHead='font-size:10px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:0.04em';
-    html+=`<tr><td style="font-weight:600;white-space:nowrap;vertical-align:top">${r.name}</td><td colspan="2">`;
+    // Item names what is being charged; the room name heads the description.
+    html+=`<tr><td style="font-weight:600;white-space:nowrap;vertical-align:top">${r.excludePaintCost?'Labour':'Labour &amp; Materials'}</td><td colspan="2">`;
+    html+=`<p style="font-weight:600;margin-bottom:4px">${r.name}</p>`;
     // Labour — cost on the section header line, under the Amount column
     html+=`<div style="display:flex;justify-content:space-between;gap:16px;margin-bottom:2px"><span style="${secHead}">Labour</span><span style="font-weight:600;white-space:nowrap">${fmtC(c.cost)}</span></div>`;
     if(prepItems.length) html+=`<p style="margin-bottom:4px"><strong>Prep:</strong> ${prepItems.join(', ')}</p>`;

@@ -179,7 +179,7 @@ export function newRoom(id, number){
       stairsProduct:'',stairsColour:'',stairsSheen:'',stairsPrimer:'',
       floorProduct:'',floorColour:'',floorSheen:'',floorPrimer:'',
       customProduct:'',customColour:'',customSheen:'',customPrimer:'',customQty:'',customUnit:'gal',customQty2:'',customUnit2:'pail'},
-    notes:'', supplies:[], paintSync:[],
+    notes:'', supplies:[], paintSync:[], excludePaintCost:false,
   };
 }
 
@@ -418,16 +418,23 @@ export function calcRoomLines(room, settings){
 
 export function calcPaintCosts(rooms, allPaints, allCeilPaints, allPrimers, allColours, matBuffer){
   const colMap = {};
+  // A room with "Don't charge for paint" ticked still contributes its area, so
+  // quantities keep showing in the Breakdown, but its share of the cost is
+  // dropped. `freeArea` tracks that share, since one colour can be shared
+  // between a charged room and an uncharged one.
+  let freeRoom = false;
   // `area` is the coated area (area x coats) and drives quantity and cost.
   // `raw` is the plain surface area, carried through for display only.
   const addCol = (product,colour,sheen,surface,area,raw)=>{
     if(!product||!area) return;
     const key = `${product}·${colour||''}·${sheen||''}·${surface}`;
-    if(!colMap[key]) colMap[key] = {product,colour:colour||'',sheen:sheen||'',surface,area:0,rawArea:0};
+    if(!colMap[key]) colMap[key] = {product,colour:colour||'',sheen:sheen||'',surface,area:0,rawArea:0,freeArea:0};
     colMap[key].area += area;
     colMap[key].rawArea += (raw===undefined?area:raw);
+    if(freeRoom) colMap[key].freeArea += area;
   };
   rooms.forEach(r=>{
+    freeRoom = !!r.excludePaintCost;
     // Surfaces switched off in the Breakdown tab buy no paint.
     const ex = roomExcluded(r);
     const on = k => !ex.has(k);
@@ -488,8 +495,9 @@ export function calcPaintCosts(rooms, allPaints, allCeilPaints, allPrimers, allC
       if(!(qty>0)) return;
       const unit=u==='pail'?'pail':'gal';
       const key=`${prod}·${r.paint.customColour||''}·${r.paint.customSheen||''}`;
-      if(!manMap[key]) manMap[key]={product:prod,colour:r.paint.customColour||'',sheen:r.paint.customSheen||'',surface:'Other Surfaces',gal:0,pail:0};
+      if(!manMap[key]) manMap[key]={product:prod,colour:r.paint.customColour||'',sheen:r.paint.customSheen||'',surface:'Other Surfaces',gal:0,pail:0,freeGal:0,freePail:0};
       manMap[key][unit]+=qty;
+      if(r.excludePaintCost) manMap[key][unit==='pail'?'freePail':'freeGal']+=qty;
     });
   });
   const allProducts = [...(allPaints||[]),...(allCeilPaints||[]),...(allPrimers||[])];
@@ -521,6 +529,10 @@ export function calcPaintCosts(rooms, allPaints, allCeilPaints, allPrimers, allC
       if(pails>0 && pPrice>0) lineCost = (pails*pPrice + extraGallons*(gPrice||pPrice/5)) * matBuffer;
       else lineCost = (gPrice||pPrice/5||0) * gallons * matBuffer;
     }
+    // Drop the share of the cost that came from rooms not charging for paint.
+    // The quantity above is untouched, so the Breakdown still shows it.
+    const chargeable = cm.area>0 ? Math.max(0, 1-(cm.freeArea/cm.area)) : 1;
+    lineCost *= chargeable;
     total += lineCost;
     const hex = cm.colour ? ((allColours||[]).find(c=>c.n===cm.colour)?.h||'#ccc') : '';
     return { ...cm, sqft, sqftRaw: cm.rawArea, qtyStr, lineCost, hex };
@@ -530,7 +542,9 @@ export function calcPaintCosts(rooms, allPaints, allCeilPaints, allPrimers, allC
     const gPrice = pObj?.g||0, pPrice = pObj?.p||0;
     const perGal  = gPrice||pPrice/5||0;
     const perPail = pPrice||gPrice*5;
-    const lineCost = (m.pail*perPail + m.gal*perGal) * matBuffer;
+    // Quantities below stay whole; only the charged amount drops the share
+    // entered in rooms that are not charging for paint.
+    const lineCost = ((m.pail-(m.freePail||0))*perPail + (m.gal-(m.freeGal||0))*perGal) * matBuffer;
     total += lineCost;
     // Two quantity strings: a compact one for the Breakdown table and a
     // spelled-out one for the quote and contract documents.

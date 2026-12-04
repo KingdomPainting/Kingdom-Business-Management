@@ -42,7 +42,7 @@ import {
   DEFAULT_STANDARDS, DEFAULT_SETTINGS, newRoom,
   roomWallSqft, roomCeilSqft, roomPerimLF, roomWindowLF, roomDoorCount, roomTrimLF,
   STAIR_ITEMS, roomLandingSqft, roomFloorSqft, PAINT_GROUPS, paintGroupOfField,
-  calcRoom, calcTotals, calcRoomLines, calcPaintCosts, calcRoomSupplyCost,
+  calcRoom, calcTotals, calcRoomLines, calcPaintCosts, calcRoomSupplyCost, paintQtyStr,
   WALL_PAINTS, TRIM_PAINTS, CEILING_PAINTS, COLOURS, CEILING_COLOURS,
 } from "./lib/estimate";
 import {
@@ -3417,12 +3417,8 @@ function BreakdownTab({rooms,settings,paints,ceilPaints,primers,colours,swColour
                     <th style={thStyle}>Sqft</th><th style={thStyle}>Est. Qty</th><th style={{...thStyle,textAlign:'right'}}>Cost</th>
                   </tr></thead>
                   <tbody>{rows.map((r,i)=>{
-                    const gallons=r.sqft>0?Math.ceil(r.sqft/350):0;
-                    let qtyStr=r.manual?r.qtyStr:'—';
-                    if(!r.manual&&r.sqft>0){
-                      if(r.sqft<=1900) qtyStr=gallons+' gal';
-                      else{const pails=Math.floor(r.sqft/1900);const rem=r.sqft-pails*1900;const eg=rem>0?Math.ceil(rem/350):0;const p2=[];if(pails>0)p2.push(pails+' pail'+(pails>1?'s':''));if(eg>0)p2.push(eg+' gal');qtyStr=p2.join(' + ');}
-                    }
+                    // Est. Qty comes from the paintable surface (area x coats).
+                    const qtyStr=r.manual?r.qtyStr:(paintQtyStr(r.sqft)||'—');
                     return (
                       <tr key={i}>
                         <td style={tdStyle}>{r.product}</td>
@@ -3493,177 +3489,272 @@ function BreakdownTab({rooms,settings,paints,ceilPaints,primers,colours,swColour
 }
 
 // ─── QUOTE TAB ────────────────────────────────────────────────────────────────
-function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colours,swColours,supplies}){
+function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colours,swColours,supplies,projectName}){
   const fmtN=n=>Math.round(n).toLocaleString('en-CA');
   const todayStr=new Date().toLocaleDateString('en-CA',{year:'numeric',month:'long',day:'numeric'});
-  const gold='#C4922A';
-  const docStyle={background:'#fff',color:'#1a1a1a',borderRadius:8,maxWidth:900,margin:'0 auto',padding:'32px 40px',boxShadow:'0 2px 12px rgba(0,0,0,0.08)'};
   const validUntilStr=quoteValidUntilStr();
-  const thStyle={fontSize:11,fontWeight:600,textAlign:'left',padding:'8px 10px',borderBottom:'2px solid #e5e5e5',color:'#888'};
-  const tdStyle={fontSize:12,padding:'8px 10px',borderBottom:'1px solid #eee',verticalAlign:'top'};
-  const prepLabelsMap={furniture:'Move furniture',plastic:'Cover w/ plastic',outlets:'Remove outlets',drywall:'Drywall repairs',caulking:'Caulking',cleanup:'Clean up'};
+  const gold='#C4922A', goldSoft='#f8f1e3', ink='#1d1d1f', muted='#6b6b70', hair='#e7e5e0';
   const allColours=[...(colours||[]),...(swColours||[])];
-  const getHex=(name)=>{const c=allColours.find(x=>x.n===name);return c?.h||null;};
-  // Materials are itemised inside each room's line. Costs come from the whole-estimate
-  // aggregation (so a colour shared across rooms is priced once — pails included — and its
-  // cost is split between those rooms in proportion to each room's paintable area).
+  const getHex=name=>allColours.find(x=>x.n===name)?.h||null;
+
+  // Materials are priced across the whole estimate — so a colour shared between
+  // rooms is costed once, pails included — then split back per room by area.
   const paintCosts=calcPaintCosts(rooms,paints||[],ceilPaints||[],primers||[],allColours);
-  const roomMaterials=(r)=>{
+  const roomMaterials=r=>{
     const own=calcPaintCosts([r],paints||[],ceilPaints||[],primers||[],allColours).lines;
     return own.map(m=>{
-      // Hand-entered quantities (unlisted surfaces) are priced per gallon/pail, so a
-      // room's own cost is already its exact share — no pail consolidation to split.
+      // Hand-entered quantities are priced per gallon/pail, so a room's own cost
+      // is already its exact share — nothing to split.
       if(m.manual) return {...m};
       const g=paintCosts.lines.find(x=>x.product===m.product&&x.colour===m.colour&&x.sheen===m.sheen&&x.surface===m.surface);
       const share=g&&g.sqft>0?m.sqft/g.sqft:1;
       return {...m,lineCost:(g?g.lineCost:m.lineCost)*share};
     });
   };
-  // Spelled-out quantity: gallons and/or pails (1 pail = 1900 sqft, 1 gallon = 350 sqft)
-  const qtyLabel=(sqft)=>{
-    if(!sqft||sqft<=0) return '';
-    if(sqft<=1900){ const g=Math.ceil(sqft/350); return `${g} gallon${g>1?'s':''}`; }
-    const pails=Math.floor(sqft/1900); const rem=sqft-pails*1900; const eg=rem>0?Math.ceil(rem/350):0;
-    const parts=[];
-    if(pails>0) parts.push(`${pails} pail${pails>1?'s':''}`);
-    if(eg>0) parts.push(`${eg} gallon${eg>1?'s':''}`);
-    return parts.join(' and ');
+  const roomPrice=r=>calcRoom(r,settings).cost
+    +roomMaterials(r).reduce((s,m)=>s+m.lineCost,0)
+    +calcRoomSupplyCost(r,supplies||[]);
+
+  const prepLabelsMap={furniture:'Move furniture',plastic:'Cover w/ plastic',outlets:'Remove outlets',drywall:'Drywall repairs',caulking:'Caulking',cleanup:'Clean up'};
+  const roomPrep=r=>{
+    const items=Object.entries(prepLabelsMap).filter(([k])=>r.prep?.[k]).map(([,v])=>v);
+    if(r.prep?.custom) items.push(r.prep.custom);
+    return items;
   };
+  // Surface bullets with their measurements, from the same lines the labour
+  // breakdown shows. Surfaces switched off in the Breakdown tab drop out.
+  const roomBullets=r=>calcRoomLines(r,settings)
+    .filter(ln=>(ln.coats>0||ln.direct)&&!surfOff(r,ln.key))
+    .map(ln=>ln.area!=null?`${ln.surface}: ${fmtN(ln.area)} ${ln.areaUnit==='lf'?'lin ft':'sq ft'}`:ln.surface);
+  // Paint selections, one line per surface group that the room actually uses.
+  const roomFinishes=r=>{
+    const out=[], p=r.paint||{};
+    const add=(label,prod,col,sheen)=>{ if(prod) out.push({label,text:`${prod}${sheen?` ${sheen}`:''}${col?` · ${col}`:''}`,hex:getHex(col)}); };
+    const hasTrim=['baseboards','crown','doorFrames'].some(k=>r[k]?.enabled&&!surfOff(r,k))
+      ||(r.doors?.enabled||r.doors?.count>0)||(r.windows?.enabled||r.windows?.count>0);
+    if(r.walls?.enabled&&!surfOff(r,'walls')) add('Walls',p.wallProduct,p.wallColour,p.wallSheen);
+    if(r.ceiling?.enabled&&!surfOff(r,'ceiling')) add('Ceiling',p.ceilProduct,p.ceilColour,p.ceilSheen);
+    if(hasTrim) add('Trim',p.trimProduct,p.trimColour,p.trimSheen);
+    if(r.stairs?.enabled) add('Stairs',p.stairsProduct,p.stairsColour,p.stairsSheen);
+    if(r.floor?.enabled&&!surfOff(r,'floor')) add('Floor',p.floorProduct,p.floorColour,p.floorSheen);
+    if(r.custom?.enabled) add('Other',p.customProduct,p.customColour,p.customSheen);
+    return out;
+  };
+
+  const tHrs=rooms.reduce((s,r)=>s+calcRoom(r,settings).totalHrs,0);
+  const {days:estDays}=projectHoursAndDays(tHrs,settings);
+  const surfaceKinds=[...new Set(rooms.flatMap(r=>calcRoomLines(r,settings)
+    .filter(ln=>(ln.coats>0||ln.direct)&&!surfOff(r,ln.key)).map(ln=>ln.surface.toLowerCase())))];
+  const summaryText=rooms.length
+    ? `Repaint of ${rooms.length} room${rooms.length!==1?'s':''}${surfaceKinds.length?`: ${surfaceKinds.join(', ')}`:''}. All work includes full surface prep, floor and furniture protection, and daily cleanup.`
+    : 'No rooms have been added to this estimate yet.';
+  const addrParts=(client.address||'').split(',');
+  const discount=totals.labourSubtotal-totals.discounted;
+
+  // ── shared styles, mirroring the quote template ──
+  const sheet={background:'#fff',color:ink,maxWidth:850,margin:'0 auto',padding:'48px 56px',boxShadow:'0 2px 16px rgba(0,0,0,.06)',fontSize:12,lineHeight:1.5};
+  const mont={fontFamily:'Montserrat,-apple-system,sans-serif'};
+  const h2S={...mont,fontSize:12,fontWeight:700,letterSpacing:'1.2px',textTransform:'uppercase',margin:'26px 0 10px',paddingBottom:6,borderBottom:`1px solid ${hair}`};
+  const labelS={...mont,fontSize:9.5,fontWeight:700,letterSpacing:'1px',textTransform:'uppercase',color:gold,marginBottom:5};
+  const thS={...mont,fontSize:9.5,letterSpacing:'1px',textTransform:'uppercase',color:muted,textAlign:'left',padding:'8px 10px',background:'#faf9f6',borderBottom:`1px solid ${hair}`};
+  const tdS={padding:'12px 10px',borderBottom:`1px solid ${hair}`,verticalAlign:'top'};
+  const cardS={border:`1px solid ${hair}`,borderRadius:6,padding:'12px 14px'};
+  const lineS={borderBottom:'1px solid #999',height:34};
+  const smallS={display:'block',color:muted,fontSize:10,marginTop:4};
+  const totRow={padding:'6px 0',fontSize:12};
+  const Check=({items,cross})=>(
+    <ul style={{listStyle:'none'}}>
+      {items.map((t,i)=>(
+        <li key={i} style={{padding:'3px 0 3px 18px',position:'relative',fontSize:11.5}}>
+          <span style={{position:'absolute',left:0,color:cross?'#a33':gold,fontWeight:700}}>{cross?'✕':'✓'}</span>{t}
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
-    <div style={{padding:24,overflow:'auto',maxHeight:'100%',background:'#f5f5f0'}}>
-      <div style={docStyle}>
-        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:24,paddingBottom:16,borderBottom:`2px solid ${gold}`}}>
-          <div style={{display:'flex',gap:12,alignItems:'center'}}>
-            <img src="/kingdom-logo-dark.svg" alt="Kingdom Painting" style={{height:48}}/>
-            <p style={{fontSize:20,fontWeight:700,color:gold,letterSpacing:2}}>KINGDOM PAINTING INC.</p>
+    <div style={{padding:24,overflow:'auto',maxHeight:'100%',background:'#f2f1ee'}}>
+      <div style={sheet}>
+
+        {/* HEADER */}
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',paddingBottom:20,borderBottom:`3px solid ${gold}`}}>
+          <div style={{display:'flex',gap:14,alignItems:'center'}}>
+            <img src="/kingdom-logo-dark.svg" alt="Kingdom Painting" style={{height:64}}/>
+            <div>
+              <div style={{...mont,fontSize:18,fontWeight:700,letterSpacing:'1.5px',color:gold}}>{COMPANY_INFO.name.toUpperCase()}</div>
+              <p style={{color:muted,fontSize:11,lineHeight:1.55}}>
+                {COMPANY_INFO.addrLines.join(', ')}<br/>
+                {COMPANY_INFO.phone} · {COMPANY_INFO.email}<br/>
+                {COMPANY_INFO.website}
+              </p>
+            </div>
           </div>
           <div style={{textAlign:'right'}}>
-            <p style={{fontSize:20,fontWeight:700,color:gold,letterSpacing:2}}>QUOTE</p>
-            <p style={{fontSize:11,color:'#666',marginTop:4}}>{todayStr}</p>
-            <p style={{fontSize:11,color:'#666'}}>Valid until {validUntilStr}</p>
-            <p style={{fontSize:10,color:'#999',marginTop:4}}>HST# 71164 5556 RT0001</p>
+            <h1 style={{...mont,fontSize:30,letterSpacing:'4px',fontWeight:700}}>QUOTE</h1>
+            <table style={{marginLeft:'auto',marginTop:6,fontSize:11}}>
+              <tbody>
+                <tr><td style={{padding:'1px 0 1px 14px',color:muted}}>Date</td><td style={{padding:'1px 0 1px 14px',fontWeight:600}}>{todayStr}</td></tr>
+                <tr><td style={{padding:'1px 0 1px 14px',color:muted}}>Valid until</td><td style={{padding:'1px 0 1px 14px',fontWeight:600}}>{validUntilStr}</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
-        <div style={{display:'flex',justifyContent:'space-between',gap:24,marginBottom:24,fontSize:12}}>
+
+        {/* PARTIES */}
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:24,margin:'24px 0 20px'}}>
           <div>
-            <p style={{fontWeight:600,color:'#888',fontSize:10,textTransform:'uppercase',marginBottom:4}}>Prepared For</p>
-            <p style={{fontWeight:600}}>{client.name||'—'}</p>
-            {client.address&&(client.address.indexOf(',')>=0
-              ? <><p style={{color:'#666'}}>{client.address.slice(0,client.address.indexOf(',')).trim()}</p><p style={{color:'#666'}}>{client.address.slice(client.address.indexOf(',')+1).trim()}</p></>
-              : <p style={{color:'#666'}}>{client.address}</p>)}
-            {client.phone&&<p style={{color:'#666'}}>{client.phone}</p>}
-            {client.email&&<p style={{color:'#666'}}>{client.email}</p>}
+            <div style={labelS}>Prepared for</div>
+            <p style={{fontSize:11.5,fontWeight:600}}>{client.name||'—'}</p>
+            <p style={{fontSize:11.5,color:muted}}>
+              {client.phone||''}{client.phone&&client.email?<br/>:null}{client.email||''}
+            </p>
           </div>
-          <PreparedBy/>
+          <div>
+            <div style={labelS}>Job site</div>
+            <p style={{fontSize:11.5,fontWeight:600}}>{addrParts[0]?.trim()||'—'}</p>
+            {addrParts.length>1&&<p style={{fontSize:11.5,color:muted}}>{addrParts.slice(1).join(',').trim()}</p>}
+          </div>
+          <div>
+            <div style={labelS}>Project</div>
+            <p style={{fontSize:11.5,fontWeight:600}}>{projectName||'Painting project'}</p>
+            <p style={{fontSize:11.5,color:muted}}>Duration: about {estDays} working day{estDays===1?'':'s'}</p>
+          </div>
         </div>
-        <table style={{width:'100%',borderCollapse:'collapse',marginBottom:24}}>
-          {/* Rooms carry no individual price — the subtotal sits against the first row. */}
+
+        <div style={{background:goldSoft,borderLeft:`3px solid ${gold}`,padding:'12px 16px',marginBottom:24,fontSize:12}}>
+          {summaryText}
+        </div>
+
+        {/* SCOPE */}
+        <h2 style={h2S}>Scope of work</h2>
+        <table style={{width:'100%',borderCollapse:'collapse'}}>
           <thead><tr>
-            <th style={thStyle}>Item</th>
-            <th style={thStyle}>Description</th>
-            <th style={{...thStyle,textAlign:'right'}}>Amount</th>
+            <th style={{...thS,width:28}}></th>
+            <th style={thS}>Room &amp; surfaces</th>
+            <th style={thS}>Products &amp; colours</th>
+            <th style={{...thS,textAlign:'right'}}>Price</th>
           </tr></thead>
           <tbody>
-            {rooms.map((r,ri)=>{
-              const c=calcRoom(r,settings);
-              const prepItems=Object.entries(r.prep).filter(([k,v])=>v&&k!=='custom').map(([k])=>prepLabelsMap[k]||k).filter(Boolean);
-              if(r.prep?.custom) prepItems.push(r.prep.custom);
-              // Summary points: coats and counts only, no areas or lengths.
-              const surfaces=[];
-              const coatsOn=(n,what)=>`Painting ${n} coat${n>1?'s':''} on ${what}`;
-              if(r.walls.enabled&&!surfOff(r,'walls')) surfaces.push(coatsOn(r.walls.coats,'walls'));
-              if(r.ceiling.enabled&&!surfOff(r,'ceiling')) surfaces.push(coatsOn(r.ceiling.coats,'ceiling'));
-              if(r.baseboards.enabled&&!surfOff(r,'baseboards')) surfaces.push(coatsOn(r.baseboards.coats,'baseboards'));
-              if(r.crown.enabled&&!surfOff(r,'crown')) surfaces.push(coatsOn(r.crown.coats,'crown moulding'));
-              if(r.doorFrames?.enabled&&!surfOff(r,'doorFrames')) surfaces.push(coatsOn(r.doorFrames.coats,'door frames'));
-              if(r.doors?.enabled){
-                [['Flat','flat'],['6 Panel','sixPanel'],['Custom','custom']].forEach(([label,key])=>{
-                  const dt=r.doors[key];
-                  if(dt?.count>0&&!surfOff(r,`doors:${key}`)) surfaces.push(coatsOn(dt.coats,`${dt.count} ${label} door${dt.count>1?'s':''}`));
-                });
-              } else if(r.doors?.count>0&&!surfOff(r,'doors')) surfaces.push(coatsOn(r.doors.coats,`${r.doors.count} door${r.doors.count>1?'s':''}`));
-              const winCount=r.windows?.enabled?(r.windows.dims?.length||0):(r.windows?.count||0);
-              if(winCount>0&&!surfOff(r,'windows')) surfaces.push(coatsOn(r.windows.coats,`${winCount} window${winCount>1?'s':''}`));
-              stairScopeLines(r,true).forEach(l=>surfaces.push(l));
-              floorScopeLines(r,true).forEach(l=>surfaces.push(l));
-              customScopeLines(r).forEach(l=>surfaces.push(l));
-              const mats=roomMaterials(r);
-              const supplyCost=calcRoomSupplyCost(r,supplies||[]);
-              const matTotal=mats.reduce((s,m)=>s+m.lineCost,0)+supplyCost;
-              const secHead={fontSize:10,fontWeight:700,color:'#888',textTransform:'uppercase',letterSpacing:'0.04em'};
+            {rooms.map((r,i)=>{
+              const bullets=roomBullets(r), finishes=roomFinishes(r), prep=roomPrep(r);
               return (
-                <tr key={r.id}>
-                  <td style={{...tdStyle,fontWeight:600,whiteSpace:'nowrap',verticalAlign:'top'}}>{r.name}</td>
-                  <td style={tdStyle}>
-                    <p style={secHead}>Labour</p>
-                    {prepItems.length>0&&<p style={{fontSize:11,marginBottom:4}}><strong>Prep:</strong> {prepItems.join(', ')}</p>}
-                    {surfaces.map((s,i)=><p key={i} style={{fontSize:11,color:'#444'}}>{s}</p>)}
-                    {(mats.length>0||supplyCost>0)&&(
-                      <div style={{marginTop:6,paddingTop:6,borderTop:'1px dashed #e5e5e5'}}>
-                        <p style={secHead}>Materials</p>
-                        {mats.map((m,i)=>(
-                          <p key={i} style={{fontSize:11,color:'#444',display:'flex',gap:4,alignItems:'center',flexWrap:'wrap'}}>
-                            <span>{m.surface}: {m.product}{m.colour?` — ${m.colour}`:''}{m.qtyLong?` (${m.qtyLong})`:''}</span>
-                            {m.hex&&<span style={{width:9,height:9,borderRadius:2,background:m.hex,border:'1px solid #ccc',display:'inline-block'}}/>}
-                          </p>
-                        ))}
-                        {supplyCost>0&&<p style={{fontSize:11,color:'#444'}}>Supplies</p>}
-                      </div>
-                    )}
+                <tr key={r.id} style={{breakInside:'avoid'}}>
+                  <td style={{...tdS,...mont,width:28,color:gold,fontWeight:700}}>{String(i+1).padStart(2,'0')}</td>
+                  <td style={tdS}>
+                    <div style={{fontWeight:600,fontSize:13,marginBottom:4}}>{r.name}</div>
+                    <ul style={{listStyle:'none',color:'#3a3a3d'}}>
+                      {bullets.map((b,j)=><li key={j}><span style={{color:gold,marginRight:6}}>–</span>{b}</li>)}
+                    </ul>
+                    {prep.length>0&&<p style={{color:muted,fontSize:10.5,marginTop:4}}>Prep: {prep.join(', ')}</p>}
+                    {r.notes&&<p style={{color:muted,fontSize:10.5,marginTop:2}}>{r.notes}</p>}
                   </td>
-                  {/* The room's own price: labour plus its materials. */}
-                  <td style={{...tdStyle,textAlign:'right',verticalAlign:'top',fontWeight:600,whiteSpace:'nowrap'}}>
-                    {fmtCAD(c.cost+matTotal)}
+                  <td style={{...tdS,fontSize:11,lineHeight:1.7,color:'#3a3a3d'}}>
+                    {finishes.length
+                      ? finishes.map((f,j)=>(
+                          <div key={j}>
+                            <b style={{display:'inline-block',width:48,color:muted,fontWeight:500}}>{f.label}</b>
+                            {f.hex&&<span style={{display:'inline-block',width:10,height:10,borderRadius:2,border:'1px solid rgba(0,0,0,.15)',verticalAlign:-1,marginRight:4,background:f.hex}}/>}
+                            {f.text}
+                          </div>
+                        ))
+                      : <span style={{color:muted}}>—</span>}
                   </td>
+                  <td style={{...tdS,textAlign:'right',fontWeight:600,whiteSpace:'nowrap',fontSize:12.5}}>{fmtCAD(roomPrice(r))}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
-        <div style={{borderTop:'2px solid #e5e5e5',paddingTop:16,display:'flex',justifyContent:'flex-end'}}>
-          <div style={{width:280}}>
-            {(totals.labourSubtotal-totals.discounted)>0.005&&(
-              <div style={{display:'flex',justifyContent:'space-between',fontSize:12,marginBottom:6}}>
-                <span style={{color:'#888'}}>Discount</span>
-                <span style={{color:'#c00'}}>-{fmtCAD(totals.labourSubtotal-totals.discounted)}</span>
+
+        {/* TOTALS */}
+        <div style={{display:'flex',justifyContent:'flex-end',marginTop:18}}>
+          <table style={{width:330,borderCollapse:'collapse'}}>
+            <tbody>
+              <tr><td style={{...totRow,color:muted}}>Labour</td><td style={{...totRow,textAlign:'right'}}>{fmtCAD(totals.discounted)}</td></tr>
+              {discount>0.005&&(
+                <tr><td style={{...totRow,color:muted}}>Discount applied</td><td style={{...totRow,textAlign:'right',color:'#c00'}}>-{fmtCAD(discount)}</td></tr>
+              )}
+              <tr><td style={{...totRow,color:muted}}>Paint &amp; materials</td><td style={{...totRow,textAlign:'right'}}>{fmtCAD(totals.materialCost||0)}</td></tr>
+              <tr><td style={{...totRow,fontWeight:600}}>Subtotal</td><td style={{...totRow,textAlign:'right',fontWeight:600}}>{fmtCAD(totals.discounted+(totals.materialCost||0))}</td></tr>
+              <tr><td style={{...totRow,fontWeight:600}}>HST (13%)</td><td style={{...totRow,textAlign:'right',fontWeight:600}}>{fmtCAD(totals.taxAmt)}</td></tr>
+              <tr>
+                <td style={{...mont,borderTop:`2px solid ${gold}`,paddingTop:10,fontSize:16,fontWeight:700,color:gold}}>Total</td>
+                <td style={{...mont,borderTop:`2px solid ${gold}`,paddingTop:10,fontSize:16,fontWeight:700,color:gold,textAlign:'right'}}>{fmtCAD(totals.total)}</td>
+              </tr>
+              <tr><td style={{...totRow,fontSize:11.5,color:muted}}>35% deposit due on acceptance</td><td style={{...totRow,fontSize:11.5,textAlign:'right'}}>{fmtCAD(totals.deposit)}</td></tr>
+              <tr><td style={{...totRow,fontSize:11.5,color:muted}}>35% due at the halfway point</td><td style={{...totRow,fontSize:11.5,textAlign:'right'}}>{fmtCAD(totals.midway)}</td></tr>
+              <tr><td style={{...totRow,fontSize:11.5,color:muted}}>30% due on completion</td><td style={{...totRow,fontSize:11.5,textAlign:'right'}}>{fmtCAD(totals.balance)}</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        {/* INCLUDED / EXCLUDED */}
+        <h2 style={h2S}>What&rsquo;s included</h2>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:24}}>
+          <Check items={QUOTE_TERMS.included.slice(0,Math.ceil(QUOTE_TERMS.included.length/2))}/>
+          <Check items={QUOTE_TERMS.included.slice(Math.ceil(QUOTE_TERMS.included.length/2))}/>
+        </div>
+
+        <h2 style={h2S}>Not included</h2>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:24}}>
+          <Check cross items={QUOTE_TERMS.excluded.slice(0,Math.ceil(QUOTE_TERMS.excluded.length/2))}/>
+          <Check cross items={QUOTE_TERMS.excluded.slice(Math.ceil(QUOTE_TERMS.excluded.length/2))}/>
+        </div>
+
+        {/* CARDS */}
+        <h2 style={h2S}>Schedule, payment &amp; guarantee</h2>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:14}}>
+          <div style={cardS}>
+            <h3 style={{...mont,fontSize:11,fontWeight:700,marginBottom:6}}>Schedule</h3>
+            <p style={{fontSize:11.5,color:'#3a3a3d'}}>Work starts on the agreed date once the deposit is received, and takes about {estDays} working day{estDays===1?'':'s'}, 8:00 am – 5:00 pm, Monday to Friday.</p>
+          </div>
+          <div style={cardS}>
+            <h3 style={{...mont,fontSize:11,fontWeight:700,marginBottom:6}}>Payment</h3>
+            <p style={{fontSize:11.5,color:'#3a3a3d'}}>35% deposit to book your start date, 35% at the halfway point, and 30% on completion after the final walkthrough. {QUOTE_TERMS.payment}</p>
+          </div>
+          <div style={cardS}>
+            <h3 style={{...mont,fontSize:11,fontWeight:700,marginBottom:6}}>Workmanship warranty</h3>
+            <p style={{fontSize:11.5,color:'#3a3a3d'}}>{QUOTE_TERMS.warranty}</p>
+          </div>
+          <div style={cardS}>
+            <h3 style={{...mont,fontSize:11,fontWeight:700,marginBottom:6}}>Insurance</h3>
+            <p style={{fontSize:11.5,color:'#3a3a3d'}}>{QUOTE_TERMS.insurance}</p>
+          </div>
+        </div>
+
+        {/* TERMS */}
+        <h2 style={h2S}>Terms &amp; conditions</h2>
+        <ol style={{paddingLeft:18,fontSize:10.5,color:'#4a4a4f'}}>
+          {QUOTE_TERMS.terms.map((t,i)=><li key={i} style={{marginBottom:4}}>{t}</li>)}
+        </ol>
+
+        {/* ACCEPTANCE */}
+        <h2 style={h2S}>Acceptance</h2>
+        <div style={{marginTop:8}}>
+          <p style={{fontSize:11.5,marginBottom:22}}>By signing below, you accept this quote, including the scope, price and terms above, and authorize {COMPANY_INFO.name} to do the work.</p>
+          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:40}}>
+            <div>
+              <div style={{display:'grid',gridTemplateColumns:'2fr 1fr',gap:16,marginBottom:16}}>
+                <div><div style={lineS}/><small style={smallS}>Client signature</small></div>
+                <div><div style={lineS}/><small style={smallS}>Date</small></div>
               </div>
-            )}
-            <div style={{display:'flex',justifyContent:'space-between',fontSize:12,marginBottom:6}}>
-              <span style={{color:'#888'}}>Subtotal</span><span>{fmtCAD(totals.discounted+(totals.materialCost||0))}</span>
+              <div><div style={lineS}/><small style={smallS}>Printed name</small></div>
             </div>
-            <div style={{display:'flex',justifyContent:'space-between',fontSize:12,marginBottom:6}}>
-              <span style={{color:'#888'}}>HST (13%)</span><span>{fmtCAD(totals.taxAmt)}</span>
-            </div>
-            <div style={{display:'flex',justifyContent:'space-between',fontSize:14,fontWeight:700,paddingTop:8,borderTop:'2px solid #1a1a1a'}}>
-              <span>Total</span><span style={{color:gold}}>{fmtCAD(totals.total)}</span>
+            <div>
+              <div style={{display:'grid',gridTemplateColumns:'2fr 1fr',gap:16,marginBottom:16}}>
+                <div><div style={lineS}/><small style={smallS}>{COMPANY_INFO.name}</small></div>
+                <div><div style={lineS}/><small style={smallS}>Date</small></div>
+              </div>
+              <div><div style={lineS}/><small style={smallS}>Printed name &amp; title</small></div>
             </div>
           </div>
         </div>
-        <div style={{marginTop:32,paddingTop:20,borderTop:'1px solid #eee'}}>
-          <p style={{fontSize:12,fontWeight:700,marginBottom:12,color:gold}}>Payment Terms</p>
-          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:12}}>
-            <div style={{background:'#faf7f2',border:'1px solid #e8e0d4',borderRadius:8,padding:14,textAlign:'center'}}>
-              <p style={{fontSize:10,color:'#888',textTransform:'uppercase',fontWeight:600}}>35% Deposit</p>
-              <p style={{fontSize:16,fontWeight:700,marginTop:4}}>{fmtCAD(totals.deposit)}</p>
-              <p style={{fontSize:9,color:'#888',marginTop:2}}>Due on first day</p>
-            </div>
-            <div style={{background:'#faf7f2',border:'1px solid #e8e0d4',borderRadius:8,padding:14,textAlign:'center'}}>
-              <p style={{fontSize:10,color:'#888',textTransform:'uppercase',fontWeight:600}}>35% Halfway Payment</p>
-              <p style={{fontSize:16,fontWeight:700,marginTop:4}}>{fmtCAD(totals.midway)}</p>
-              <p style={{fontSize:9,color:'#888',marginTop:2}}>Due at the halfway point</p>
-            </div>
-            <div style={{background:'#faf7f2',border:'1px solid #e8e0d4',borderRadius:8,padding:14,textAlign:'center'}}>
-              <p style={{fontSize:10,color:'#888',textTransform:'uppercase',fontWeight:600}}>30% Final Payment</p>
-              <p style={{fontSize:16,fontWeight:700,marginTop:4}}>{fmtCAD(totals.balance)}</p>
-              <p style={{fontSize:9,color:'#888',marginTop:2}}>Due on completion</p>
-            </div>
-          </div>
-          <div style={{marginTop:16}}>
-            <p style={{fontSize:10,color:'#888',textTransform:'uppercase',fontWeight:600,marginBottom:4}}>Notes</p>
-            <div style={{background:'#faf7f2',border:'1px solid #e8e0d4',borderRadius:8,padding:12,fontSize:12,color:'#444'}}>Different payment terms can be discussed.</div>
-          </div>
+
+        <div style={{marginTop:32,paddingTop:14,borderTop:`3px solid ${gold}`,display:'flex',justifyContent:'space-between',fontSize:10.5,color:muted}}>
+          <div><strong style={{color:ink}}>Thank you for considering {COMPANY_INFO.name}</strong><br/>Questions? Call or text {COMPANY_INFO.phone}.</div>
+          <div style={{textAlign:'right'}}>HST# 71164 5556 RT0001<br/>{COMPANY_INFO.email}</div>
         </div>
-        <p style={{marginTop:24,paddingTop:16,borderTop:'1px solid #eee',fontSize:11,color:'#666',textAlign:'center'}}>{QUOTE_CLOSING}</p>
+
       </div>
     </div>
   );
@@ -4161,15 +4252,15 @@ function PaintInputsTab({paints,setPaints,ceilPaints,setCeilPaints,primers,setPr
     <>
       <td style={{padding:'4px 6px'}}><input type='text' value={item.n||''} onChange={e=>updItem(arr,setArr,i,{n:e.target.value})} style={fieldS}/></td>
       <td style={{padding:'4px 6px'}}><input type='number' min={0} step={0.01} value={item.g||0} onChange={e=>updItem(arr,setArr,i,{g:+e.target.value})} style={numS}/></td>
-      <td style={{padding:'4px 6px'}}><input type='number' min={0} step={1} value={item.gb??25} onChange={e=>updItem(arr,setArr,i,{gb:+e.target.value})} style={numS} title={`Gallon with buffer: ${fmtCAD((item.g||0)*(1+((item.gb??25)/100)))}`}/></td>
       <td style={{padding:'4px 6px'}}><input type='number' min={0} step={0.01} value={item.p||0} onChange={e=>updItem(arr,setArr,i,{p:+e.target.value})} style={numS}/></td>
-      <td style={{padding:'4px 6px'}}><input type='number' min={0} step={1} value={item.pb??25} onChange={e=>updItem(arr,setArr,i,{pb:+e.target.value})} style={numS} title={`Pail with buffer: ${fmtCAD((item.p||0)*(1+((item.pb??25)/100)))}`}/></td>
+      <td style={{padding:'4px 6px'}}><input type='number' min={0} step={1} value={item.pb??25} onChange={e=>updItem(arr,setArr,i,{pb:+e.target.value})} style={numS} title={`With buffer — gallon ${fmtCAD((item.g||0)*(1+((item.pb??25)/100)))}, pail ${fmtCAD((item.p||0)*(1+((item.pb??25)/100)))}`}/></td>
       <td style={{padding:'4px 6px'}}><button onClick={()=>delItem(arr,setArr,i)} style={{background:'none',border:'none',cursor:'pointer',color:'var(--muted-fg)',fontSize:14}}>×</button></td>
     </>
   );
 
-  // Buffer is a percentage added to that price: 25 turns $10 into $12.50.
-  const paintCols = [{label:'Product'},{label:'Gallon $',align:'right',width:80},{label:'Buffer %',align:'right',width:80},{label:'Pail $',align:'right',width:80},{label:'Buffer %',align:'right',width:80}];
+  // One buffer per product, applied to both its gallon and pail price:
+  // 25 turns $10 into $12.50.
+  const paintCols = [{label:'Product'},{label:'Gallon $',align:'right',width:80},{label:'Pail $',align:'right',width:80},{label:'Buffer %',align:'right',width:80}];
 
   return (
     <div style={{padding:24,overflowY:'auto',height:'100%'}}>
@@ -4186,14 +4277,14 @@ function PaintInputsTab({paints,setPaints,ceilPaints,setCeilPaints,primers,setPr
           <p style={{fontSize:11,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--primary)',marginBottom:12}}>Paints</p>
           <DragTable items={paints} setItems={setPaints} columns={paintCols}
             renderRow={(item,i)=>paintRow(item,i,paints,setPaints)}
-            addLabel='Add paint' onAdd={()=>setPaints(p=>[...p,{n:'',g:0,p:0,gb:25,pb:25}])}/>
+            addLabel='Add paint' onAdd={()=>setPaints(p=>[...p,{n:'',g:0,p:0,pb:25}])}/>
         </Card>
 
         <Card className='p-5'>
           <p style={{fontSize:11,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--primary)',marginBottom:12}}>Primers</p>
           <DragTable items={primers} setItems={setPrimers} columns={paintCols}
             renderRow={(item,i)=>paintRow(item,i,primers,setPrimers)}
-            addLabel='Add primer' onAdd={()=>setPrimers(p=>[...p,{n:'',g:0,p:0,gb:25,pb:25}])}/>
+            addLabel='Add primer' onAdd={()=>setPrimers(p=>[...p,{n:'',g:0,p:0,pb:25}])}/>
         </Card>
 
         <Card className='p-5'>
@@ -4713,6 +4804,7 @@ function MasterEstimate(){
         )}
         {activeTab==='quote'&&(
           <QuoteTab rooms={rooms} settings={settings} client={client} totals={totals}
+            projectName={deals.find(d=>d.id===selectedDealId)?.dealName||''}
             paints={ps.paints} ceilPaints={ps.ceilPaints} primers={ps.primers} colours={ps.colours} swColours={ps.swColours} supplies={ps.supplies}/>
         )}
         {activeTab==='contract'&&(
@@ -5171,6 +5263,36 @@ function quoteValidUntilStr(from=new Date()){
   d.setMonth(d.getMonth()+1);
   return d.toLocaleDateString('en-CA',{year:'numeric',month:'long',day:'numeric'});
 }
+// Standing quote wording — the inclusions, exclusions, service cards and terms
+// that apply to every job. Edit here to change them on every quote.
+const QUOTE_TERMS={
+  included:[
+    'Move and cover furniture; drop sheets on all floors',
+    'Remove and replace switch plates and outlet covers',
+    'Fill nail holes and minor dents; sand smooth',
+    'Caulk gaps at trim, baseboards and crown',
+    'Spot-prime all repairs; full primer coat on dark colours',
+    'Finish coats on all listed surfaces',
+    'Daily tidy-up and full cleanup at completion',
+    'Final walkthrough with you, plus touch-ups',
+  ],
+  excluded:[
+    'Drywall repair beyond minor patching (quoted separately)',
+    'Closet interiors, doors or rooms not listed above',
+    'Kitchen cabinets, stair railings, wallpaper removal',
+    'Moving pianos, safes or other very heavy items',
+  ],
+  payment:'We accept e-Transfer, cheque or credit card (+3%).',
+  warranty:'2-year warranty against peeling, blistering and flaking caused by our workmanship. Normal wear, impact damage and moisture problems are not covered.',
+  insurance:'Fully insured with $2,000,000 commercial general liability. Certificates available on request.',
+  terms:[
+    'This quote is valid for 30 days from the date above. Prices are based on the scope and colours listed.',
+    'Colour or scope changes after acceptance are confirmed by a written change order and may change the price.',
+    'Hidden damage found during prep (water damage, failing plaster, etc.) will be shown to you and quoted before any extra work begins.',
+    'The client provides access, electricity and water, and clears small valuables and fragile items before work starts.',
+    'Leftover paint stays with the client, labelled by room, for future touch-ups.',
+  ],
+};
 // Closing note at the foot of the quote.
 const QUOTE_CLOSING='Thank you for considering Kingdom Painting Inc. Questions? Call or text (647) 449-6611 or email info@kingdompainting.ca';
 const PREP_LABEL_CSS='font-weight:600;color:#888;font-size:10px;text-transform:uppercase;margin-bottom:4px';

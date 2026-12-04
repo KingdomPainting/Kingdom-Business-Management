@@ -2700,7 +2700,7 @@ function usePaintSettings(){
   const [labour, setLabour] = useState(()=>({
     workers:JSON.parse(JSON.stringify(DEFAULT_WORKERS)),
     overheadItems:JSON.parse(JSON.stringify(DEFAULT_OVERHEAD_ITEMS)),
-    billable:1700, buffer:1.25, matBuffer:1.25, taxes:true,
+    billable:1700, buffer:1.25, taxes:true,
     discount:false, discountAmt:false, discAmt:0, discPct:10, profitTarget:0,
   }));
   const [loaded, setLoaded] = useState(false);
@@ -3329,7 +3329,7 @@ function BreakdownTab({rooms,settings,paints,ceilPaints,primers,colours,swColour
     : (ln.direct?(parseFloat(ln.cost)||0):(ln.hours/nWorkers)*settings.hourlyRate);
   const roomLabour=(room,lines)=>lines.reduce((t,ln)=>t+lineLabour(room,ln),0);
   const tLabour=roomCalcs.reduce((t,rc)=>t+roomLabour(rc.room,rc.lines),0);
-  const paintData=calcPaintCosts(rooms,paints||[],ceilPaints||[],primers||[],[...(colours||[]),...(swColours||[])],settings.matBuffer||1.25);
+  const paintData=calcPaintCosts(rooms,paints||[],ceilPaints||[],primers||[],[...(colours||[]),...(swColours||[])]);
   const statStyle={background:'var(--card)',border:'1px solid var(--border)',borderRadius:10,padding:'14px 16px',textAlign:'center'};
   const statLabel={fontSize:10,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--muted-fg)',fontWeight:600};
   const statVal={fontSize:20,fontWeight:700,marginTop:4};
@@ -3507,10 +3507,9 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
   // Materials are itemised inside each room's line. Costs come from the whole-estimate
   // aggregation (so a colour shared across rooms is priced once — pails included — and its
   // cost is split between those rooms in proportion to each room's paintable area).
-  const matBuffer=settings.matBuffer||1.25;
-  const paintCosts=calcPaintCosts(rooms,paints||[],ceilPaints||[],primers||[],allColours,matBuffer);
+  const paintCosts=calcPaintCosts(rooms,paints||[],ceilPaints||[],primers||[],allColours);
   const roomMaterials=(r)=>{
-    const own=calcPaintCosts([r],paints||[],ceilPaints||[],primers||[],allColours,matBuffer).lines;
+    const own=calcPaintCosts([r],paints||[],ceilPaints||[],primers||[],allColours).lines;
     return own.map(m=>{
       // Hand-entered quantities (unlisted surfaces) are priced per gallon/pail, so a
       // room's own cost is already its exact share — no pail consolidation to split.
@@ -4001,7 +4000,6 @@ function LabourRatesTab({labour,setLabour,onSave}){
           <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:10,marginBottom:12}}>
             <div><Label>Billable hours</Label><input type='number' value={L.billable||1700} onChange={e=>upd({billable:+e.target.value})} style={numS}/></div>
             <div><Label>Labour buffer</Label><input type='number' step='0.05' value={L.buffer||1.25} onChange={e=>upd({buffer:+e.target.value})} style={numS}/></div>
-            <div><Label>Materials buffer</Label><input type='number' step='0.05' value={L.matBuffer||1.25} onChange={e=>upd({matBuffer:+e.target.value})} style={numS}/></div>
           </div>
           <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:12}}>
             <div style={{background:'rgba(0,0,0,0.03)',borderRadius:8,padding:'10px 12px'}}>
@@ -4113,7 +4111,8 @@ function DragTable({items,setItems,columns,renderRow,addLabel,onAdd}){
     <table style={{width:'100%',borderCollapse:'collapse',fontSize:12}}>
       <thead><tr style={{borderBottom:'1px solid var(--border)'}}>
         <th style={{width:24,padding:'6px 4px'}}/>
-        {columns.map(c=><th key={c.label} style={{textAlign:c.align||'left',padding:'6px 8px',fontSize:11,color:'var(--muted-fg)',fontWeight:600,...(c.width?{width:c.width}:{})}}>{c.label}</th>)}
+        {/* Keyed by position: labels can repeat, e.g. a Buffer % after each price. */}
+        {columns.map((c,ci)=><th key={ci} style={{textAlign:c.align||'left',padding:'6px 8px',fontSize:11,color:'var(--muted-fg)',fontWeight:600,...(c.width?{width:c.width}:{})}}>{c.label}</th>)}
         <th style={{width:28}}/>
       </tr></thead>
       <tbody>
@@ -4162,12 +4161,15 @@ function PaintInputsTab({paints,setPaints,ceilPaints,setCeilPaints,primers,setPr
     <>
       <td style={{padding:'4px 6px'}}><input type='text' value={item.n||''} onChange={e=>updItem(arr,setArr,i,{n:e.target.value})} style={fieldS}/></td>
       <td style={{padding:'4px 6px'}}><input type='number' min={0} step={0.01} value={item.g||0} onChange={e=>updItem(arr,setArr,i,{g:+e.target.value})} style={numS}/></td>
+      <td style={{padding:'4px 6px'}}><input type='number' min={0} step={1} value={item.gb??25} onChange={e=>updItem(arr,setArr,i,{gb:+e.target.value})} style={numS} title={`Gallon with buffer: ${fmtCAD((item.g||0)*(1+((item.gb??25)/100)))}`}/></td>
       <td style={{padding:'4px 6px'}}><input type='number' min={0} step={0.01} value={item.p||0} onChange={e=>updItem(arr,setArr,i,{p:+e.target.value})} style={numS}/></td>
+      <td style={{padding:'4px 6px'}}><input type='number' min={0} step={1} value={item.pb??25} onChange={e=>updItem(arr,setArr,i,{pb:+e.target.value})} style={numS} title={`Pail with buffer: ${fmtCAD((item.p||0)*(1+((item.pb??25)/100)))}`}/></td>
       <td style={{padding:'4px 6px'}}><button onClick={()=>delItem(arr,setArr,i)} style={{background:'none',border:'none',cursor:'pointer',color:'var(--muted-fg)',fontSize:14}}>×</button></td>
     </>
   );
 
-  const paintCols = [{label:'Product'},{label:'Gallon $',align:'right',width:80},{label:'Pail $',align:'right',width:80}];
+  // Buffer is a percentage added to that price: 25 turns $10 into $12.50.
+  const paintCols = [{label:'Product'},{label:'Gallon $',align:'right',width:80},{label:'Buffer %',align:'right',width:80},{label:'Pail $',align:'right',width:80},{label:'Buffer %',align:'right',width:80}];
 
   return (
     <div style={{padding:24,overflowY:'auto',height:'100%'}}>
@@ -4184,14 +4186,14 @@ function PaintInputsTab({paints,setPaints,ceilPaints,setCeilPaints,primers,setPr
           <p style={{fontSize:11,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--primary)',marginBottom:12}}>Paints</p>
           <DragTable items={paints} setItems={setPaints} columns={paintCols}
             renderRow={(item,i)=>paintRow(item,i,paints,setPaints)}
-            addLabel='Add paint' onAdd={()=>setPaints(p=>[...p,{n:'',g:0,p:0}])}/>
+            addLabel='Add paint' onAdd={()=>setPaints(p=>[...p,{n:'',g:0,p:0,gb:25,pb:25}])}/>
         </Card>
 
         <Card className='p-5'>
           <p style={{fontSize:11,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--primary)',marginBottom:12}}>Primers</p>
           <DragTable items={primers} setItems={setPrimers} columns={paintCols}
             renderRow={(item,i)=>paintRow(item,i,primers,setPrimers)}
-            addLabel='Add primer' onAdd={()=>setPrimers(p=>[...p,{n:'',g:0,p:0}])}/>
+            addLabel='Add primer' onAdd={()=>setPrimers(p=>[...p,{n:'',g:0,p:0,gb:25,pb:25}])}/>
         </Card>
 
         <Card className='p-5'>
@@ -4421,11 +4423,10 @@ function MasterEstimate(){
     discountPct:ps.labour.discount?(ps.labour.discPct||0):0,
     discountFlat:ps.labour.discountAmt?(ps.labour.discAmt||0):0,
     fieldWorkers:ps.labour.workers?.filter(w=>w.active).length||1,
-    matBuffer:ps.labour.matBuffer||1.25,
     _standards:ps.standards
   };
 
-  const paintTotal=calcPaintCosts(rooms,ps.paints||[],ps.ceilPaints||[],ps.primers||[],[...(ps.colours||[]),...(ps.swColours||[])],settings.matBuffer).total;
+  const paintTotal=calcPaintCosts(rooms,ps.paints||[],ps.ceilPaints||[],ps.primers||[],[...(ps.colours||[]),...(ps.swColours||[])]).total;
   const supplyTotal=rooms.reduce((s,r)=>s+calcRoomSupplyCost(r,ps.supplies||[]),0);
   const totals=calcTotals(rooms,settings,paintTotal+supplyTotal);
   const totalHrs=rooms.reduce((s,r)=>s+calcRoom(r,settings).totalHrs,0);
@@ -4868,15 +4869,14 @@ function buildBidProposalHtml(client,rooms,settings,totals,paints,ceilPaints,pri
   const gold='#C4922A';
   const clientAddr=client.address||'';
   const roomCalcs=rooms.map(r=>({room:r,calc:calcRoom(r,settings),lines:calcRoomLines(r,settings)}));
-  const paintData=calcPaintCosts(rooms,paints||[],ceilPaints||[],primers||[],[...(colours||[]),...(swColours||[])],settings.matBuffer||1.25);
+  const paintData=calcPaintCosts(rooms,paints||[],ceilPaints||[],primers||[],[...(colours||[]),...(swColours||[])]);
   const allColours=[...(colours||[]),...(swColours||[])];
   const getHex=name=>{const c=allColours.find(x=>x.n===name);return c?.h||null;};
   const prepLabelsMap={furniture:'Move furniture',plastic:'Cover w/ plastic',outlets:'Remove outlets',drywall:'Drywall repairs',caulking:'Caulking',cleanup:'Clean up'};
-  const matBuffer=settings.matBuffer||1.25;
   // Each room's materials, priced from the whole-estimate aggregation so a colour shared across
   // rooms (pails included) has its cost split between them in proportion to each room's area.
   const roomMaterials=(r)=>{
-    const own=calcPaintCosts([r],paints||[],ceilPaints||[],primers||[],allColours,matBuffer).lines;
+    const own=calcPaintCosts([r],paints||[],ceilPaints||[],primers||[],allColours).lines;
     return own.map(m=>{
       // Hand-entered quantities (unlisted surfaces) are priced per gallon/pail, so a
       // room's own cost is already its exact share — no pail consolidation to split.

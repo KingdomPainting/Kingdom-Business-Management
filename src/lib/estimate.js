@@ -418,7 +418,16 @@ export function calcRoomLines(room, settings){
   return lines;
 }
 
-export function calcPaintCosts(rooms, allPaints, allCeilPaints, allPrimers, allColours, matBuffer){
+// Each product carries its own buffer percentages, one for its gallon price and
+// one for its pail price: 25 turns a $10 gallon into $12.50. A product saved
+// before the buffers existed falls back to 25%, matching the old global buffer.
+const DEFAULT_PAINT_BUFFER = 25;
+function withBuffer(price, pct){
+  const p = (pct===undefined||pct===null||pct==='') ? DEFAULT_PAINT_BUFFER : (parseFloat(pct)||0);
+  return (price||0) * (1 + p/100);
+}
+
+export function calcPaintCosts(rooms, allPaints, allCeilPaints, allPrimers, allColours){
   const colMap = {};
   // A room with "Don't charge for paint" ticked still contributes its area, so
   // quantities keep showing in the Breakdown, but its share of the cost is
@@ -526,10 +535,12 @@ export function calcPaintCosts(rooms, allPaints, allCeilPaints, allPrimers, allC
     }
     // Cost: pails at the pail price + remaining gallons at the gallon price
     const gPrice = pObj?.g||0, pPrice = pObj?.p||0;
+    const perGal  = withBuffer(gPrice||pPrice/5||0, pObj?.gb);
+    const perPail = withBuffer(pPrice||gPrice*5||0, pObj?.pb);
     let lineCost = 0;
     if(pObj && sqft>0){
-      if(pails>0 && pPrice>0) lineCost = (pails*pPrice + extraGallons*(gPrice||pPrice/5)) * matBuffer;
-      else lineCost = (gPrice||pPrice/5||0) * gallons * matBuffer;
+      if(pails>0 && pPrice>0) lineCost = pails*perPail + extraGallons*perGal;
+      else lineCost = gallons*perGal;
     }
     // Drop the share of the cost that came from rooms not charging for paint.
     // The quantity above is untouched, so the Breakdown still shows it.
@@ -542,11 +553,11 @@ export function calcPaintCosts(rooms, allPaints, allCeilPaints, allPrimers, allC
   const manualLines = Object.values(manMap).map(m=>{
     const pObj = allProducts.find(p=>p.n===m.product);
     const gPrice = pObj?.g||0, pPrice = pObj?.p||0;
-    const perGal  = gPrice||pPrice/5||0;
-    const perPail = pPrice||gPrice*5;
+    const perGal  = withBuffer(gPrice||pPrice/5||0, pObj?.gb);
+    const perPail = withBuffer(pPrice||gPrice*5||0, pObj?.pb);
     // Quantities below stay whole; only the charged amount drops the share
     // entered in rooms that are not charging for paint.
-    const lineCost = ((m.pail-(m.freePail||0))*perPail + (m.gal-(m.freeGal||0))*perGal) * matBuffer;
+    const lineCost = (m.pail-(m.freePail||0))*perPail + (m.gal-(m.freeGal||0))*perGal;
     total += lineCost;
     // Two quantity strings: a compact one for the Breakdown table and a
     // spelled-out one for the quote and contract documents.

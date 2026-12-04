@@ -427,6 +427,25 @@ function withBuffer(price, pct){
   return (price||0) * (1 + p/100);
 }
 
+// Coverage: one gallon covers 400 sqft, one pail (5 gallons) covers 2000 sqft.
+export const GALLON_SQFT = 400;
+export const PAIL_SQFT = 2000;
+// Whole pails and gallons needed for an area, pails first.
+export function paintUnits(sqft){
+  if(!(sqft>0)) return { pails:0, gallons:0 };
+  if(sqft<=PAIL_SQFT) return { pails:0, gallons:Math.ceil(sqft/GALLON_SQFT) };
+  const pails = Math.floor(sqft/PAIL_SQFT);
+  const rem = sqft - pails*PAIL_SQFT;
+  return { pails, gallons: rem>0 ? Math.ceil(rem/GALLON_SQFT) : 0 };
+}
+export function paintQtyStr(sqft){
+  const { pails, gallons } = paintUnits(sqft);
+  const parts = [];
+  if(pails>0) parts.push(`${pails} pail${pails>1?'s':''}`);
+  if(gallons>0) parts.push(`${gallons} gal`);
+  return parts.join(' + ');
+}
+
 export function calcPaintCosts(rooms, allPaints, allCeilPaints, allPrimers, allColours){
   const colMap = {};
   // A room with "Don't charge for paint" ticked still contributes its area, so
@@ -514,28 +533,17 @@ export function calcPaintCosts(rooms, allPaints, allCeilPaints, allPrimers, allC
   const allProducts = [...(allPaints||[]),...(allCeilPaints||[]),...(allPrimers||[])];
   let total = 0;
   const lines = Object.values(colMap).map(cm=>{
-    // Quantity and cost are based on the plain surface area, matching the Sqft
-    // column, rather than the coated area (cm.area = area x coats).
-    const sqft = cm.rawArea;
+    // Quantity and cost are based on the paintable surface (area x coats), the
+    // same figure the per-room labour breakdown shows. cm.rawArea is the plain
+    // area and is carried through for the Sqft column only.
+    const sqft = cm.area;
     const pObj = allProducts.find(p=>p.n===cm.product);
-    // Quantity: 1 gallon covers 350 sqft, 1 pail (5 gal) covers 1900 sqft
-    let qtyStr = '—', gallons = 0, pails = 0, extraGallons = 0;
-    if(sqft > 0){
-      gallons = Math.ceil(sqft/350);
-      if(sqft <= 1900){
-        extraGallons = gallons;
-        qtyStr = gallons + ' gal';
-      }else{
-        pails = Math.floor(sqft/1900);
-        const rem = sqft - pails*1900;
-        extraGallons = rem>0 ? Math.ceil(rem/350) : 0;
-        const p2=[]; if(pails>0)p2.push(pails+' pail'+(pails>1?'s':'')); if(extraGallons>0)p2.push(extraGallons+' gal');
-        qtyStr = p2.join(' + ');
-      }
-    }
+    const { pails, gallons: extraGallons } = paintUnits(sqft);
+    const gallons = extraGallons;
+    const qtyStr = paintQtyStr(sqft) || '—';
     // Cost: pails at the pail price + remaining gallons at the gallon price
     const gPrice = pObj?.g||0, pPrice = pObj?.p||0;
-    const perGal  = withBuffer(gPrice||pPrice/5||0, pObj?.gb);
+    const perGal  = withBuffer(gPrice||pPrice/5||0, pObj?.pb);
     const perPail = withBuffer(pPrice||gPrice*5||0, pObj?.pb);
     let lineCost = 0;
     if(pObj && sqft>0){
@@ -553,7 +561,7 @@ export function calcPaintCosts(rooms, allPaints, allCeilPaints, allPrimers, allC
   const manualLines = Object.values(manMap).map(m=>{
     const pObj = allProducts.find(p=>p.n===m.product);
     const gPrice = pObj?.g||0, pPrice = pObj?.p||0;
-    const perGal  = withBuffer(gPrice||pPrice/5||0, pObj?.gb);
+    const perGal  = withBuffer(gPrice||pPrice/5||0, pObj?.pb);
     const perPail = withBuffer(pPrice||gPrice*5||0, pObj?.pb);
     // Quantities below stay whole; only the charged amount drops the share
     // entered in rooms that are not charging for paint.

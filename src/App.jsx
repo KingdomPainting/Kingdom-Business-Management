@@ -42,7 +42,7 @@ import {
   DEFAULT_STANDARDS, DEFAULT_SETTINGS, newRoom,
   roomWallSqft, roomCeilSqft, roomPerimLF, roomWindowLF, roomDoorCount, roomTrimLF,
   STAIR_ITEMS, roomLandingSqft, roomFloorSqft, PAINT_GROUPS, paintGroupOfField,
-  calcRoom, calcTotals, calcRoomLines, calcPaintCosts, calcRoomSupplyCost,
+  calcRoom, calcTotals, calcRoomLines, calcPaintCosts, calcRoomSupplyCost, paintQtyStr,
   WALL_PAINTS, TRIM_PAINTS, CEILING_PAINTS, COLOURS, CEILING_COLOURS,
 } from "./lib/estimate";
 import {
@@ -3417,12 +3417,8 @@ function BreakdownTab({rooms,settings,paints,ceilPaints,primers,colours,swColour
                     <th style={thStyle}>Sqft</th><th style={thStyle}>Est. Qty</th><th style={{...thStyle,textAlign:'right'}}>Cost</th>
                   </tr></thead>
                   <tbody>{rows.map((r,i)=>{
-                    const gallons=r.sqft>0?Math.ceil(r.sqft/350):0;
-                    let qtyStr=r.manual?r.qtyStr:'—';
-                    if(!r.manual&&r.sqft>0){
-                      if(r.sqft<=1900) qtyStr=gallons+' gal';
-                      else{const pails=Math.floor(r.sqft/1900);const rem=r.sqft-pails*1900;const eg=rem>0?Math.ceil(rem/350):0;const p2=[];if(pails>0)p2.push(pails+' pail'+(pails>1?'s':''));if(eg>0)p2.push(eg+' gal');qtyStr=p2.join(' + ');}
-                    }
+                    // Est. Qty comes from the paintable surface (area x coats).
+                    const qtyStr=r.manual?r.qtyStr:(paintQtyStr(r.sqft)||'—');
                     return (
                       <tr key={i}>
                         <td style={tdStyle}>{r.product}</td>
@@ -4161,15 +4157,15 @@ function PaintInputsTab({paints,setPaints,ceilPaints,setCeilPaints,primers,setPr
     <>
       <td style={{padding:'4px 6px'}}><input type='text' value={item.n||''} onChange={e=>updItem(arr,setArr,i,{n:e.target.value})} style={fieldS}/></td>
       <td style={{padding:'4px 6px'}}><input type='number' min={0} step={0.01} value={item.g||0} onChange={e=>updItem(arr,setArr,i,{g:+e.target.value})} style={numS}/></td>
-      <td style={{padding:'4px 6px'}}><input type='number' min={0} step={1} value={item.gb??25} onChange={e=>updItem(arr,setArr,i,{gb:+e.target.value})} style={numS} title={`Gallon with buffer: ${fmtCAD((item.g||0)*(1+((item.gb??25)/100)))}`}/></td>
       <td style={{padding:'4px 6px'}}><input type='number' min={0} step={0.01} value={item.p||0} onChange={e=>updItem(arr,setArr,i,{p:+e.target.value})} style={numS}/></td>
-      <td style={{padding:'4px 6px'}}><input type='number' min={0} step={1} value={item.pb??25} onChange={e=>updItem(arr,setArr,i,{pb:+e.target.value})} style={numS} title={`Pail with buffer: ${fmtCAD((item.p||0)*(1+((item.pb??25)/100)))}`}/></td>
+      <td style={{padding:'4px 6px'}}><input type='number' min={0} step={1} value={item.pb??25} onChange={e=>updItem(arr,setArr,i,{pb:+e.target.value})} style={numS} title={`With buffer — gallon ${fmtCAD((item.g||0)*(1+((item.pb??25)/100)))}, pail ${fmtCAD((item.p||0)*(1+((item.pb??25)/100)))}`}/></td>
       <td style={{padding:'4px 6px'}}><button onClick={()=>delItem(arr,setArr,i)} style={{background:'none',border:'none',cursor:'pointer',color:'var(--muted-fg)',fontSize:14}}>×</button></td>
     </>
   );
 
-  // Buffer is a percentage added to that price: 25 turns $10 into $12.50.
-  const paintCols = [{label:'Product'},{label:'Gallon $',align:'right',width:80},{label:'Buffer %',align:'right',width:80},{label:'Pail $',align:'right',width:80},{label:'Buffer %',align:'right',width:80}];
+  // One buffer per product, applied to both its gallon and pail price:
+  // 25 turns $10 into $12.50.
+  const paintCols = [{label:'Product'},{label:'Gallon $',align:'right',width:80},{label:'Pail $',align:'right',width:80},{label:'Buffer %',align:'right',width:80}];
 
   return (
     <div style={{padding:24,overflowY:'auto',height:'100%'}}>
@@ -4186,14 +4182,14 @@ function PaintInputsTab({paints,setPaints,ceilPaints,setCeilPaints,primers,setPr
           <p style={{fontSize:11,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--primary)',marginBottom:12}}>Paints</p>
           <DragTable items={paints} setItems={setPaints} columns={paintCols}
             renderRow={(item,i)=>paintRow(item,i,paints,setPaints)}
-            addLabel='Add paint' onAdd={()=>setPaints(p=>[...p,{n:'',g:0,p:0,gb:25,pb:25}])}/>
+            addLabel='Add paint' onAdd={()=>setPaints(p=>[...p,{n:'',g:0,p:0,pb:25}])}/>
         </Card>
 
         <Card className='p-5'>
           <p style={{fontSize:11,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--primary)',marginBottom:12}}>Primers</p>
           <DragTable items={primers} setItems={setPrimers} columns={paintCols}
             renderRow={(item,i)=>paintRow(item,i,primers,setPrimers)}
-            addLabel='Add primer' onAdd={()=>setPrimers(p=>[...p,{n:'',g:0,p:0,gb:25,pb:25}])}/>
+            addLabel='Add primer' onAdd={()=>setPrimers(p=>[...p,{n:'',g:0,p:0,pb:25}])}/>
         </Card>
 
         <Card className='p-5'>

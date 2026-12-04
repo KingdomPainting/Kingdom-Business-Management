@@ -307,8 +307,10 @@ export function calcTotals(rooms, settings, materialCost=0){
   // Discount: percentage of the labour subtotal and/or a flat dollar amount.
   const discount = labourSubtotal * ((settings.discountPct||0)/100) + (settings.discountFlat||0);
   const discounted = Math.max(0, labourSubtotal - discount);
-  const taxAmt = discounted * ((settings.taxRate||13)/100);
-  const total = discounted + taxAmt + materialCost;
+  // HST applies to the whole subtotal — labour and materials alike.
+  const subtotal = discounted + materialCost;
+  const taxAmt = subtotal * ((settings.taxRate||13)/100);
+  const total = subtotal + taxAmt;
   const deposit = total * 0.35;          // 35% deposit
   const midway = total * 0.35;           // 35% halfway payment
   const balance = total - deposit - midway; // 30% final payment

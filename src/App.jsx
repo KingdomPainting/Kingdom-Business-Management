@@ -3576,29 +3576,7 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
     <div style={{padding:24,overflow:'auto',maxHeight:'100%',background:'#f2f1ee'}}>
       <div style={sheet}>
 
-        {/* HEADER */}
-        <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',paddingBottom:20,borderBottom:`3px solid ${gold}`}}>
-          <div style={{display:'flex',gap:14,alignItems:'center'}}>
-            <img src="/kingdom-logo-dark.svg" alt="Kingdom Painting" style={{height:64}}/>
-            <div>
-              <div style={{...mont,fontSize:18,fontWeight:700,letterSpacing:'1.5px',color:gold}}>{COMPANY_INFO.name.toUpperCase()}</div>
-              <p style={{color:muted,fontSize:11,lineHeight:1.55}}>
-                {COMPANY_INFO.addrLines.join(', ')}<br/>
-                {COMPANY_INFO.phone} · {COMPANY_INFO.email}<br/>
-                {COMPANY_INFO.website}
-              </p>
-            </div>
-          </div>
-          <div style={{textAlign:'right'}}>
-            <h1 style={{...mont,fontSize:30,letterSpacing:'4px',fontWeight:700}}>QUOTE</h1>
-            <table style={{marginLeft:'auto',marginTop:6,fontSize:11}}>
-              <tbody>
-                <tr><td style={{padding:'1px 0 1px 14px',color:muted}}>Date</td><td style={{padding:'1px 0 1px 14px',fontWeight:600}}>{todayStr}</td></tr>
-                <tr><td style={{padding:'1px 0 1px 14px',color:muted}}>Valid until</td><td style={{padding:'1px 0 1px 14px',fontWeight:600}}>{validUntilStr}</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <DocHeader title='QUOTE' rows={[['Date',todayStr],['Valid until',validUntilStr]]}/>
 
         {/* PARTIES */}
         <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:24,margin:'24px 0 20px'}}>
@@ -3670,55 +3648,32 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
         <div style={{display:'flex',justifyContent:'flex-end',marginTop:18}}>
           <table style={{width:330,borderCollapse:'collapse'}}>
             <tbody>
-              <tr><td style={{...totRow,color:muted}}>Labour</td><td style={{...totRow,textAlign:'right'}}>{fmtCAD(totals.discounted)}</td></tr>
               {discount>0.005&&(
                 <tr><td style={{...totRow,color:muted}}>Discount applied</td><td style={{...totRow,textAlign:'right',color:'#c00'}}>-{fmtCAD(discount)}</td></tr>
               )}
-              <tr><td style={{...totRow,color:muted}}>Paint &amp; materials</td><td style={{...totRow,textAlign:'right'}}>{fmtCAD(totals.materialCost||0)}</td></tr>
               <tr><td style={{...totRow,fontWeight:600}}>Subtotal</td><td style={{...totRow,textAlign:'right',fontWeight:600}}>{fmtCAD(totals.discounted+(totals.materialCost||0))}</td></tr>
               <tr><td style={{...totRow,fontWeight:600}}>HST (13%)</td><td style={{...totRow,textAlign:'right',fontWeight:600}}>{fmtCAD(totals.taxAmt)}</td></tr>
               <tr>
                 <td style={{...mont,borderTop:`2px solid ${gold}`,paddingTop:10,fontSize:16,fontWeight:700,color:gold}}>Total</td>
                 <td style={{...mont,borderTop:`2px solid ${gold}`,paddingTop:10,fontSize:16,fontWeight:700,color:gold,textAlign:'right'}}>{fmtCAD(totals.total)}</td>
               </tr>
-              <tr><td style={{...totRow,fontSize:11.5,color:muted}}>35% deposit due on acceptance</td><td style={{...totRow,fontSize:11.5,textAlign:'right'}}>{fmtCAD(totals.deposit)}</td></tr>
-              <tr><td style={{...totRow,fontSize:11.5,color:muted}}>35% due at the halfway point</td><td style={{...totRow,fontSize:11.5,textAlign:'right'}}>{fmtCAD(totals.midway)}</td></tr>
-              <tr><td style={{...totRow,fontSize:11.5,color:muted}}>30% due on completion</td><td style={{...totRow,fontSize:11.5,textAlign:'right'}}>{fmtCAD(totals.balance)}</td></tr>
             </tbody>
           </table>
         </div>
 
-        {/* INCLUDED / EXCLUDED */}
-        <h2 style={h2S}>What&rsquo;s included</h2>
-        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:24}}>
-          <Check items={QUOTE_TERMS.included.slice(0,Math.ceil(QUOTE_TERMS.included.length/2))}/>
-          <Check items={QUOTE_TERMS.included.slice(Math.ceil(QUOTE_TERMS.included.length/2))}/>
-        </div>
-
-        <h2 style={h2S}>Not included</h2>
-        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:24}}>
-          <Check cross items={QUOTE_TERMS.excluded.slice(0,Math.ceil(QUOTE_TERMS.excluded.length/2))}/>
-          <Check cross items={QUOTE_TERMS.excluded.slice(Math.ceil(QUOTE_TERMS.excluded.length/2))}/>
-        </div>
-
-        {/* CARDS */}
-        <h2 style={h2S}>Schedule, payment &amp; guarantee</h2>
-        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:14}}>
-          <div style={cardS}>
-            <h3 style={{...mont,fontSize:11,fontWeight:700,marginBottom:6}}>Schedule</h3>
-            <p style={{fontSize:11.5,color:'#3a3a3d'}}>Work starts on the agreed date once the deposit is received, and takes about {estDays} working day{estDays===1?'':'s'}, 8:00 am – 5:00 pm, Monday to Friday.</p>
-          </div>
-          <div style={cardS}>
-            <h3 style={{...mont,fontSize:11,fontWeight:700,marginBottom:6}}>Payment</h3>
-            <p style={{fontSize:11.5,color:'#3a3a3d'}}>35% deposit to book your start date, 35% at the halfway point, and 30% on completion after the final walkthrough. {QUOTE_TERMS.payment}</p>
-          </div>
-          <div style={cardS}>
-            <h3 style={{...mont,fontSize:11,fontWeight:700,marginBottom:6}}>Workmanship warranty</h3>
-            <p style={{fontSize:11.5,color:'#3a3a3d'}}>{QUOTE_TERMS.warranty}</p>
-          </div>
-          <div style={cardS}>
-            <h3 style={{...mont,fontSize:11,fontWeight:700,marginBottom:6}}>Insurance</h3>
-            <p style={{fontSize:11.5,color:'#3a3a3d'}}>{QUOTE_TERMS.insurance}</p>
+        {/* PAYMENT TERMS */}
+        <div style={{marginTop:28,paddingTop:20,borderTop:`1px solid ${hair}`}}>
+          <p style={{...mont,fontSize:12,fontWeight:700,letterSpacing:'1.2px',textTransform:'uppercase',marginBottom:12,color:gold}}>Payment Terms</p>
+          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:12}}>
+            {[['35% Deposit',totals.deposit,'Due on first day'],
+              ['35% Halfway Payment',totals.midway,'Due at the halfway point'],
+              ['30% Final Payment',totals.balance,'Due on completion']].map(([label,amt,when],i)=>(
+              <div key={i} style={{background:goldSoft,border:`1px solid #e8e0d4`,borderRadius:8,padding:14,textAlign:'center'}}>
+                <p style={{fontSize:10,color:muted,textTransform:'uppercase',fontWeight:600}}>{label}</p>
+                <p style={{fontSize:16,fontWeight:700,marginTop:4}}>{fmtCAD(amt)}</p>
+                <p style={{fontSize:9,color:muted,marginTop:2}}>{when}</p>
+              </div>
+            ))}
           </div>
         </div>
 
@@ -3727,28 +3682,6 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
         <ol style={{paddingLeft:18,fontSize:10.5,color:'#4a4a4f'}}>
           {QUOTE_TERMS.terms.map((t,i)=><li key={i} style={{marginBottom:4}}>{t}</li>)}
         </ol>
-
-        {/* ACCEPTANCE */}
-        <h2 style={h2S}>Acceptance</h2>
-        <div style={{marginTop:8}}>
-          <p style={{fontSize:11.5,marginBottom:22}}>By signing below, you accept this quote, including the scope, price and terms above, and authorize {COMPANY_INFO.name} to do the work.</p>
-          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:40}}>
-            <div>
-              <div style={{display:'grid',gridTemplateColumns:'2fr 1fr',gap:16,marginBottom:16}}>
-                <div><div style={lineS}/><small style={smallS}>Client signature</small></div>
-                <div><div style={lineS}/><small style={smallS}>Date</small></div>
-              </div>
-              <div><div style={lineS}/><small style={smallS}>Printed name</small></div>
-            </div>
-            <div>
-              <div style={{display:'grid',gridTemplateColumns:'2fr 1fr',gap:16,marginBottom:16}}>
-                <div><div style={lineS}/><small style={smallS}>{COMPANY_INFO.name}</small></div>
-                <div><div style={lineS}/><small style={smallS}>Date</small></div>
-              </div>
-              <div><div style={lineS}/><small style={smallS}>Printed name &amp; title</small></div>
-            </div>
-          </div>
-        </div>
 
         <div style={{marginTop:32,paddingTop:14,borderTop:`3px solid ${gold}`,display:'flex',justifyContent:'space-between',fontSize:10.5,color:muted}}>
           <div><strong style={{color:ink}}>Thank you for considering {COMPANY_INFO.name}</strong><br/>Questions? Call or text {COMPANY_INFO.phone}.</div>
@@ -3803,14 +3736,8 @@ function ContractTab({rooms,settings,client,totals}){
   return (
     <div style={{padding:24,overflow:'auto',maxHeight:'100%',background:'#f5f5f0'}}>
       <div style={docStyle}>
-        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:24,paddingBottom:16,borderBottom:`2px solid ${gold}`}}>
-          <div style={{display:'flex',gap:12,alignItems:'center'}}>
-            <img src="/kingdom-logo-dark.svg" alt="Kingdom Painting" style={{height:48}}/>
-            <p style={{fontSize:16,fontWeight:700,color:gold,letterSpacing:1}}>KINGDOM PAINTING INC. CONTRACT</p>
-          </div>
-          <div style={{textAlign:'right'}}>
-            <p style={{fontSize:11,color:'#666'}}>{todayStr}</p>
-          </div>
+        <div style={{marginBottom:24}}>
+          <DocHeader title='CONTRACT' rows={[['Date',todayStr]]}/>
         </div>
 
         <p style={bodyText}>This Painting Service Agreement (&ldquo;Agreement&rdquo;) is made and entered into on {todayStr} by and between:</p>
@@ -3952,15 +3879,8 @@ function ChangeOrderTab({client,items,setItems}){
   return (
     <div style={{padding:24,overflow:'auto',maxHeight:'100%',background:'#f5f5f0'}}>
       <div style={docStyle}>
-        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:24,paddingBottom:16,borderBottom:`2px solid ${gold}`}}>
-          <div style={{display:'flex',gap:12,alignItems:'center'}}>
-            <img src="/kingdom-logo-dark.svg" alt="Kingdom Painting" style={{height:48}}/>
-            <p style={{fontSize:20,fontWeight:700,color:gold,letterSpacing:2}}>CHANGE ORDER</p>
-          </div>
-          <div style={{textAlign:'right'}}>
-            <p style={{fontSize:11,color:'#666'}}>{todayStr}</p>
-            <p style={{fontSize:10,color:'#999',marginTop:4}}>HST# 71164 5556 RT0001</p>
-          </div>
+        <div style={{marginBottom:24}}>
+          <DocHeader title='CHANGE ORDER' rows={[['Date',todayStr]]}/>
         </div>
         <div style={{display:'flex',justifyContent:'space-between',gap:24,marginBottom:20,fontSize:12}}>
           <div>
@@ -3972,7 +3892,6 @@ function ChangeOrderTab({client,items,setItems}){
             {client.phone&&<p style={{color:'#666'}}>{client.phone}</p>}
             {client.email&&<p style={{color:'#666'}}>{client.email}</p>}
           </div>
-          <PreparedBy/>
         </div>
         <table style={{width:'100%',borderCollapse:'collapse',marginBottom:16}}>
           <thead><tr>
@@ -5163,14 +5082,14 @@ function buildChangeOrderHtml(client, items){
   const tax=sub*0.13, total=sub+tax;
   const today=new Date().toLocaleDateString('en-CA',{year:'numeric',month:'long',day:'numeric'});
   let h='<!DOCTYPE html><html><head><meta charset="utf-8"><title>Change Order</title><style>'+css+'</style></head><body style="padding:40px 48px;max-width:900px;margin:0 auto">';
-  h+=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;padding-bottom:16px;border-bottom:2px solid ${gold}"><div style="display:flex;gap:12px;align-items:center"><img src="${LOGO_PNG}" style="height:48px"><span style="font-size:20px;font-weight:700;color:${gold};letter-spacing:2px">KINGDOM PAINTING INC. CHANGE ORDER</span></div><div style="text-align:right"><p style="font-size:11px;color:#666">${today}</p><p style="font-size:10px;color:#999;margin-top:4px">HST# 71164 5556 RT0001</p></div></div>`;
+  h+=`<div style="margin-bottom:24px">${docHeaderHtml('CHANGE ORDER',[['Date',today]])}</div>`;
   h+=`<div style="display:flex;justify-content:space-between;gap:24px;margin-bottom:24px;font-size:12px"><div><p style="${PREP_LABEL_CSS}">Prepared For</p>`;
   h+=`<p style="font-weight:600">${client?.name||'\u2014'}</p>`;
   const addr=client?.address||'';
   if(addr){ const ci=addr.indexOf(','); if(ci>=0){ h+=`<p style="color:#666">${addr.slice(0,ci).trim()}</p><p style="color:#666">${addr.slice(ci+1).trim()}</p>`; } else { h+=`<p style="color:#666">${addr}</p>`; } }
   if(client?.phone) h+=`<p style="color:#666">${client.phone}</p>`;
   if(client?.email) h+=`<p style="color:#666">${client.email}</p>`;
-  h+='</div>'+preparedByHtml()+'</div>';
+  h+='</div></div>';
   h+='<table><thead><tr><th style="width:60px">Item</th><th>Description</th><th style="text-align:right;width:120px">Amount</th></tr></thead><tbody>';
   rows.forEach(it=>{h+=`<tr><td>${it.num||''}</td><td>${it.desc||''}</td><td style="text-align:right">${fmtC(parseFloat(it.amount)||0)}</td></tr>`;});
   h+=`</tbody></table><div style="margin-top:16px;padding-top:12px;border-top:2px solid #e5e5e5;text-align:right"><p style="font-size:12px;margin-bottom:4px">Subtotal: ${fmtC(sub)}</p><p style="font-size:12px;margin-bottom:4px">HST (13%): ${fmtC(tax)}</p><p style="font-size:14px;font-weight:700;color:${gold}">Total: ${fmtC(total)}</p></div></body></html>`;
@@ -5263,28 +5182,9 @@ function quoteValidUntilStr(from=new Date()){
   d.setMonth(d.getMonth()+1);
   return d.toLocaleDateString('en-CA',{year:'numeric',month:'long',day:'numeric'});
 }
-// Standing quote wording — the inclusions, exclusions, service cards and terms
-// that apply to every job. Edit here to change them on every quote.
+// Standing terms printed on every quote. The inclusions, payment, warranty and
+// acceptance wording lives in the contract instead.
 const QUOTE_TERMS={
-  included:[
-    'Move and cover furniture; drop sheets on all floors',
-    'Remove and replace switch plates and outlet covers',
-    'Fill nail holes and minor dents; sand smooth',
-    'Caulk gaps at trim, baseboards and crown',
-    'Spot-prime all repairs; full primer coat on dark colours',
-    'Finish coats on all listed surfaces',
-    'Daily tidy-up and full cleanup at completion',
-    'Final walkthrough with you, plus touch-ups',
-  ],
-  excluded:[
-    'Drywall repair beyond minor patching (quoted separately)',
-    'Closet interiors, doors or rooms not listed above',
-    'Kitchen cabinets, stair railings, wallpaper removal',
-    'Moving pianos, safes or other very heavy items',
-  ],
-  payment:'We accept e-Transfer, cheque or credit card (+3%).',
-  warranty:'2-year warranty against peeling, blistering and flaking caused by our workmanship. Normal wear, impact damage and moisture problems are not covered.',
-  insurance:'Fully insured with $2,000,000 commercial general liability. Certificates available on request.',
   terms:[
     'This quote is valid for 30 days from the date above. Prices are based on the scope and colours listed.',
     'Colour or scope changes after acceptance are confirmed by a written change order and may change the price.',
@@ -5306,6 +5206,47 @@ function preparedByHtml(){
   h+=`<p style="color:#666">${c.email}</p>`;
   h+=`<p style="color:#666">${c.website}</p>`;
   return h+'</div>';
+}
+// Shared document header: the logo with the company details beneath it on the
+// left, the document title in gold on the right with its dates under that.
+// Used by the quote, contract and change order so the three match.
+function DocHeader({title,rows}){
+  const gold='#C4922A', muted='#6b6b70';
+  return (
+    <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',paddingBottom:20,borderBottom:`3px solid ${gold}`}}>
+      <div>
+        <img src="/kingdom-logo-dark.svg" alt={COMPANY_INFO.name} style={{height:64}}/>
+        <p style={{color:muted,fontSize:11,lineHeight:1.55,marginTop:8}}>
+          {COMPANY_INFO.addrLines.join(', ')}<br/>
+          {COMPANY_INFO.phone} &middot; {COMPANY_INFO.email}<br/>
+          {COMPANY_INFO.website}
+        </p>
+      </div>
+      <div style={{textAlign:'right'}}>
+        <h1 style={{fontFamily:'Montserrat,-apple-system,sans-serif',fontSize:30,letterSpacing:'4px',fontWeight:700,color:gold}}>{title}</h1>
+        <table style={{marginLeft:'auto',marginTop:6,fontSize:11}}>
+          <tbody>
+            {(rows||[]).map(([k,v],i)=>(
+              <tr key={i}>
+                <td style={{padding:'1px 0 1px 14px',color:muted}}>{k}</td>
+                <td style={{padding:'1px 0 1px 14px',fontWeight:600}}>{v}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+// The same header as an HTML string, for the generated change order.
+function docHeaderHtml(title,rows){
+  const gold='#C4922A', muted='#6b6b70';
+  let h=`<div style="display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:20px;border-bottom:3px solid ${gold}">`;
+  h+=`<div><img src="${LOGO_PNG}" style="height:64px">`;
+  h+=`<p style="color:${muted};font-size:11px;line-height:1.55;margin-top:8px">${COMPANY_INFO.addrLines.join(', ')}<br>${COMPANY_INFO.phone} &middot; ${COMPANY_INFO.email}<br>${COMPANY_INFO.website}</p></div>`;
+  h+=`<div style="text-align:right"><h1 style="font-size:30px;letter-spacing:4px;font-weight:700;color:${gold}">${title}</h1><table style="margin-left:auto;margin-top:6px;font-size:11px">`;
+  (rows||[]).forEach(([k,v])=>{ h+=`<tr><td style="padding:1px 0 1px 14px;color:${muted}">${k}</td><td style="padding:1px 0 1px 14px;font-weight:600">${v}</td></tr>`; });
+  return h+'</table></div></div>';
 }
 // Same block for the on-screen tabs.
 function PreparedBy(){

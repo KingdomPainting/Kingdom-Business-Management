@@ -3654,10 +3654,6 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
               <p style={{fontSize:9,color:'#888',marginTop:2}}>Due on completion</p>
             </div>
           </div>
-          <div style={{marginTop:16}}>
-            <p style={{fontSize:10,color:'#888',textTransform:'uppercase',fontWeight:600,marginBottom:4}}>Notes</p>
-            <div style={{background:'#faf7f2',border:'1px solid #e8e0d4',borderRadius:8,padding:12,fontSize:12,color:'#444'}}>Different payment terms can be discussed.</div>
-          </div>
         </div>
         <p style={{marginTop:24,paddingTop:16,borderTop:'1px solid #eee',fontSize:11,color:'#666',textAlign:'center'}}>{QUOTE_CLOSING}</p>
       </div>

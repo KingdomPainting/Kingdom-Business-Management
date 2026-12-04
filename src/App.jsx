@@ -407,7 +407,9 @@ const surfOff=(r,k)=>(r?.excludedSurfaces||[]).includes(k);
 
 // Scope-of-work lines for a room's stairs, shared by the quote and contract
 // generators. Counted components first, then the landing by area.
-function stairScopeLines(r){
+// `brief` drops measurements, for the quote's summary points. The contract
+// keeps the full figures.
+function stairScopeLines(r,brief){
   const out=[];
   if(!r.stairs?.enabled) return out;
   STAIR_ITEMS.forEach(it=>{
@@ -422,7 +424,9 @@ function stairScopeLines(r){
   const ls=roomLandingSqft(r);
   if(ls>0 && !surfOff(r,'stairs:landing')){
     const c=r.stairs.landing?.coats||2;
-    out.push(`Painting ${c} coat${c>1?'s':''} on ${Math.round(ls)} sqft of stair landing`);
+    out.push(brief
+      ? `Painting ${c} coat${c>1?'s':''} on stair landing`
+      : `Painting ${c} coat${c>1?'s':''} on ${Math.round(ls)} sqft of stair landing`);
   }
   return out;
 }
@@ -462,11 +466,13 @@ function customPaintQtyLabel(r){
 }
 
 // Scope-of-work line for a room's floor.
-function floorScopeLines(r){
+function floorScopeLines(r,brief){
   const sq=roomFloorSqft(r);
   if(!(sq>0)||surfOff(r,'floor')) return [];
   const c=r.floor?.coats||2;
-  return [`Painting ${c} coat${c>1?'s':''} on ${Math.round(sq)} sqft of floor`];
+  return [brief
+    ? `Painting ${c} coat${c>1?'s':''} on floor`
+    : `Painting ${c} coat${c>1?'s':''} on ${Math.round(sq)} sqft of floor`];
 }
 
 // Contractor-side contract signing (from the pipeline project card). Draws a
@@ -2694,7 +2700,7 @@ function usePaintSettings(){
   const [labour, setLabour] = useState(()=>({
     workers:JSON.parse(JSON.stringify(DEFAULT_WORKERS)),
     overheadItems:JSON.parse(JSON.stringify(DEFAULT_OVERHEAD_ITEMS)),
-    billable:1700, buffer:1.25, matBuffer:1.25, taxes:true,
+    billable:1700, buffer:1.25, taxes:true,
     discount:false, discountAmt:false, discAmt:0, discPct:10, profitTarget:0,
   }));
   const [loaded, setLoaded] = useState(false);
@@ -3323,7 +3329,7 @@ function BreakdownTab({rooms,settings,paints,ceilPaints,primers,colours,swColour
     : (ln.direct?(parseFloat(ln.cost)||0):(ln.hours/nWorkers)*settings.hourlyRate);
   const roomLabour=(room,lines)=>lines.reduce((t,ln)=>t+lineLabour(room,ln),0);
   const tLabour=roomCalcs.reduce((t,rc)=>t+roomLabour(rc.room,rc.lines),0);
-  const paintData=calcPaintCosts(rooms,paints||[],ceilPaints||[],primers||[],[...(colours||[]),...(swColours||[])],settings.matBuffer||1.25);
+  const paintData=calcPaintCosts(rooms,paints||[],ceilPaints||[],primers||[],[...(colours||[]),...(swColours||[])]);
   const statStyle={background:'var(--card)',border:'1px solid var(--border)',borderRadius:10,padding:'14px 16px',textAlign:'center'};
   const statLabel={fontSize:10,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--muted-fg)',fontWeight:600};
   const statVal={fontSize:20,fontWeight:700,marginTop:4};
@@ -3492,6 +3498,7 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
   const todayStr=new Date().toLocaleDateString('en-CA',{year:'numeric',month:'long',day:'numeric'});
   const gold='#C4922A';
   const docStyle={background:'#fff',color:'#1a1a1a',borderRadius:8,maxWidth:900,margin:'0 auto',padding:'32px 40px',boxShadow:'0 2px 12px rgba(0,0,0,0.08)'};
+  const validUntilStr=quoteValidUntilStr();
   const thStyle={fontSize:11,fontWeight:600,textAlign:'left',padding:'8px 10px',borderBottom:'2px solid #e5e5e5',color:'#888'};
   const tdStyle={fontSize:12,padding:'8px 10px',borderBottom:'1px solid #eee',verticalAlign:'top'};
   const prepLabelsMap={furniture:'Move furniture',plastic:'Cover w/ plastic',outlets:'Remove outlets',drywall:'Drywall repairs',caulking:'Caulking',cleanup:'Clean up'};
@@ -3500,10 +3507,9 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
   // Materials are itemised inside each room's line. Costs come from the whole-estimate
   // aggregation (so a colour shared across rooms is priced once — pails included — and its
   // cost is split between those rooms in proportion to each room's paintable area).
-  const matBuffer=settings.matBuffer||1.25;
-  const paintCosts=calcPaintCosts(rooms,paints||[],ceilPaints||[],primers||[],allColours,matBuffer);
+  const paintCosts=calcPaintCosts(rooms,paints||[],ceilPaints||[],primers||[],allColours);
   const roomMaterials=(r)=>{
-    const own=calcPaintCosts([r],paints||[],ceilPaints||[],primers||[],allColours,matBuffer).lines;
+    const own=calcPaintCosts([r],paints||[],ceilPaints||[],primers||[],allColours).lines;
     return own.map(m=>{
       // Hand-entered quantities (unlisted surfaces) are priced per gallon/pail, so a
       // room's own cost is already its exact share — no pail consolidation to split.
@@ -3529,10 +3535,12 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:24,paddingBottom:16,borderBottom:`2px solid ${gold}`}}>
           <div style={{display:'flex',gap:12,alignItems:'center'}}>
             <img src="/kingdom-logo-dark.svg" alt="Kingdom Painting" style={{height:48}}/>
-            <p style={{fontSize:20,fontWeight:700,color:gold,letterSpacing:2}}>KINGDOM PAINTING INC. QUOTE</p>
+            <p style={{fontSize:20,fontWeight:700,color:gold,letterSpacing:2}}>KINGDOM PAINTING INC.</p>
           </div>
           <div style={{textAlign:'right'}}>
-            <p style={{fontSize:11,color:'#666'}}>{todayStr}</p>
+            <p style={{fontSize:20,fontWeight:700,color:gold,letterSpacing:2}}>QUOTE</p>
+            <p style={{fontSize:11,color:'#666',marginTop:4}}>{todayStr}</p>
+            <p style={{fontSize:11,color:'#666'}}>Valid until {validUntilStr}</p>
             <p style={{fontSize:10,color:'#999',marginTop:4}}>HST# 71164 5556 RT0001</p>
           </div>
         </div>
@@ -3560,31 +3568,33 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
               const c=calcRoom(r,settings);
               const prepItems=Object.entries(r.prep).filter(([k,v])=>v&&k!=='custom').map(([k])=>prepLabelsMap[k]||k).filter(Boolean);
               if(r.prep?.custom) prepItems.push(r.prep.custom);
+              // Summary points: coats and counts only, no areas or lengths.
               const surfaces=[];
-              if(r.walls.enabled&&!surfOff(r,'walls')) surfaces.push(`${r.walls.coats} coat${r.walls.coats>1?'s':''} on walls — ${fmtN(c.wallSqft)} square feet`);
-              if(r.ceiling.enabled&&!surfOff(r,'ceiling')) surfaces.push(`${r.ceiling.coats} coat${r.ceiling.coats>1?'s':''} on ceiling — ${fmtN(c.ceilSqft)} square feet`);
-              if(r.baseboards.enabled&&!surfOff(r,'baseboards')) surfaces.push(`${r.baseboards.coats} coat${r.baseboards.coats>1?'s':''} on baseboards`);
-              if(r.crown.enabled&&!surfOff(r,'crown')) surfaces.push(`${r.crown.coats} coat${r.crown.coats>1?'s':''} on crown moulding`);
-              if(r.doorFrames?.enabled&&!surfOff(r,'doorFrames')) surfaces.push(`${r.doorFrames.coats} coat${r.doorFrames.coats>1?'s':''} on door frames`);
+              const coatsOn=(n,what)=>`Painting ${n} coat${n>1?'s':''} on ${what}`;
+              if(r.walls.enabled&&!surfOff(r,'walls')) surfaces.push(coatsOn(r.walls.coats,'walls'));
+              if(r.ceiling.enabled&&!surfOff(r,'ceiling')) surfaces.push(coatsOn(r.ceiling.coats,'ceiling'));
+              if(r.baseboards.enabled&&!surfOff(r,'baseboards')) surfaces.push(coatsOn(r.baseboards.coats,'baseboards'));
+              if(r.crown.enabled&&!surfOff(r,'crown')) surfaces.push(coatsOn(r.crown.coats,'crown moulding'));
+              if(r.doorFrames?.enabled&&!surfOff(r,'doorFrames')) surfaces.push(coatsOn(r.doorFrames.coats,'door frames'));
               if(r.doors?.enabled){
                 [['Flat','flat'],['6 Panel','sixPanel'],['Custom','custom']].forEach(([label,key])=>{
-                  const dt=r.doors[key];if(dt?.count>0&&!surfOff(r,`doors:${key}`)) surfaces.push(`${dt.count} ${label} door${dt.count>1?'s':''} — ${dt.coats} coat${dt.coats>1?'s':''}`);
+                  const dt=r.doors[key];
+                  if(dt?.count>0&&!surfOff(r,`doors:${key}`)) surfaces.push(coatsOn(dt.coats,`${dt.count} ${label} door${dt.count>1?'s':''}`));
                 });
-              } else if(r.doors?.count>0&&!surfOff(r,'doors')) surfaces.push(`${r.doors.count} door${r.doors.count>1?'s':''} — ${r.doors.coats} coat${r.doors.coats>1?'s':''}`);
-              if(r.windows?.enabled&&roomWindowLF(r)>0&&!surfOff(r,'windows')) surfaces.push(`${r.windows.dims?.length||0} window${(r.windows.dims?.length||0)>1?'s':''} — ${r.windows.coats} coat${r.windows.coats>1?'s':''}`);
-              else if(r.windows?.count>0&&!surfOff(r,'windows')) surfaces.push(`${r.windows.count} window${r.windows.count>1?'s':''} — ${r.windows.coats} coat${r.windows.coats>1?'s':''}`);
-              stairScopeLines(r).forEach(l=>surfaces.push(l));
-    floorScopeLines(r).forEach(l=>surfaces.push(l));
-    customScopeLines(r).forEach(l=>surfaces.push(l));
+              } else if(r.doors?.count>0&&!surfOff(r,'doors')) surfaces.push(coatsOn(r.doors.coats,`${r.doors.count} door${r.doors.count>1?'s':''}`));
+              const winCount=r.windows?.enabled?(r.windows.dims?.length||0):(r.windows?.count||0);
+              if(winCount>0&&!surfOff(r,'windows')) surfaces.push(coatsOn(r.windows.coats,`${winCount} window${winCount>1?'s':''}`));
+              stairScopeLines(r,true).forEach(l=>surfaces.push(l));
+              floorScopeLines(r,true).forEach(l=>surfaces.push(l));
+              customScopeLines(r).forEach(l=>surfaces.push(l));
               const mats=roomMaterials(r);
               const supplyCost=calcRoomSupplyCost(r,supplies||[]);
+              const matTotal=mats.reduce((s,m)=>s+m.lineCost,0)+supplyCost;
               const secHead={fontSize:10,fontWeight:700,color:'#888',textTransform:'uppercase',letterSpacing:'0.04em'};
               return (
                 <tr key={r.id}>
-                  {/* Item names what is being charged; the room name heads the description. */}
-                  <td style={{...tdStyle,fontWeight:600,whiteSpace:'nowrap',verticalAlign:'top'}}>{r.excludePaintCost?'Labour':'Labour & Materials'}</td>
+                  <td style={{...tdStyle,fontWeight:600,whiteSpace:'nowrap',verticalAlign:'top'}}>{r.name}</td>
                   <td style={tdStyle}>
-                    <p style={{fontWeight:600,marginBottom:4}}>{r.name}</p>
                     <p style={secHead}>Labour</p>
                     {prepItems.length>0&&<p style={{fontSize:11,marginBottom:4}}><strong>Prep:</strong> {prepItems.join(', ')}</p>}
                     {surfaces.map((s,i)=><p key={i} style={{fontSize:11,color:'#444'}}>{s}</p>)}
@@ -3601,9 +3611,9 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
                       </div>
                     )}
                   </td>
-                  {/* The subtotal covers every room, so it shows once, on the first row. */}
+                  {/* The room's own price: labour plus its materials. */}
                   <td style={{...tdStyle,textAlign:'right',verticalAlign:'top',fontWeight:600,whiteSpace:'nowrap'}}>
-                    {ri===0?fmtCAD(totals.discounted+(totals.materialCost||0)):''}
+                    {fmtCAD(c.cost+matTotal)}
                   </td>
                 </tr>
               );
@@ -3622,7 +3632,7 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
               <span style={{color:'#888'}}>Subtotal</span><span>{fmtCAD(totals.discounted+(totals.materialCost||0))}</span>
             </div>
             <div style={{display:'flex',justifyContent:'space-between',fontSize:12,marginBottom:6}}>
-              <span style={{color:'#888'}}>Labour HST (13%)</span><span>{fmtCAD(totals.taxAmt)}</span>
+              <span style={{color:'#888'}}>HST (13%)</span><span>{fmtCAD(totals.taxAmt)}</span>
             </div>
             <div style={{display:'flex',justifyContent:'space-between',fontSize:14,fontWeight:700,paddingTop:8,borderTop:'2px solid #1a1a1a'}}>
               <span>Total</span><span style={{color:gold}}>{fmtCAD(totals.total)}</span>
@@ -3653,6 +3663,7 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
             <div style={{background:'#faf7f2',border:'1px solid #e8e0d4',borderRadius:8,padding:12,fontSize:12,color:'#444'}}>Different payment terms can be discussed.</div>
           </div>
         </div>
+        <p style={{marginTop:24,paddingTop:16,borderTop:'1px solid #eee',fontSize:11,color:'#666',textAlign:'center'}}>{QUOTE_CLOSING}</p>
       </div>
     </div>
   );
@@ -3989,7 +4000,6 @@ function LabourRatesTab({labour,setLabour,onSave}){
           <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:10,marginBottom:12}}>
             <div><Label>Billable hours</Label><input type='number' value={L.billable||1700} onChange={e=>upd({billable:+e.target.value})} style={numS}/></div>
             <div><Label>Labour buffer</Label><input type='number' step='0.05' value={L.buffer||1.25} onChange={e=>upd({buffer:+e.target.value})} style={numS}/></div>
-            <div><Label>Materials buffer</Label><input type='number' step='0.05' value={L.matBuffer||1.25} onChange={e=>upd({matBuffer:+e.target.value})} style={numS}/></div>
           </div>
           <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:12}}>
             <div style={{background:'rgba(0,0,0,0.03)',borderRadius:8,padding:'10px 12px'}}>
@@ -4101,7 +4111,8 @@ function DragTable({items,setItems,columns,renderRow,addLabel,onAdd}){
     <table style={{width:'100%',borderCollapse:'collapse',fontSize:12}}>
       <thead><tr style={{borderBottom:'1px solid var(--border)'}}>
         <th style={{width:24,padding:'6px 4px'}}/>
-        {columns.map(c=><th key={c.label} style={{textAlign:c.align||'left',padding:'6px 8px',fontSize:11,color:'var(--muted-fg)',fontWeight:600,...(c.width?{width:c.width}:{})}}>{c.label}</th>)}
+        {/* Keyed by position: labels can repeat, e.g. a Buffer % after each price. */}
+        {columns.map((c,ci)=><th key={ci} style={{textAlign:c.align||'left',padding:'6px 8px',fontSize:11,color:'var(--muted-fg)',fontWeight:600,...(c.width?{width:c.width}:{})}}>{c.label}</th>)}
         <th style={{width:28}}/>
       </tr></thead>
       <tbody>
@@ -4150,12 +4161,15 @@ function PaintInputsTab({paints,setPaints,ceilPaints,setCeilPaints,primers,setPr
     <>
       <td style={{padding:'4px 6px'}}><input type='text' value={item.n||''} onChange={e=>updItem(arr,setArr,i,{n:e.target.value})} style={fieldS}/></td>
       <td style={{padding:'4px 6px'}}><input type='number' min={0} step={0.01} value={item.g||0} onChange={e=>updItem(arr,setArr,i,{g:+e.target.value})} style={numS}/></td>
+      <td style={{padding:'4px 6px'}}><input type='number' min={0} step={1} value={item.gb??25} onChange={e=>updItem(arr,setArr,i,{gb:+e.target.value})} style={numS} title={`Gallon with buffer: ${fmtCAD((item.g||0)*(1+((item.gb??25)/100)))}`}/></td>
       <td style={{padding:'4px 6px'}}><input type='number' min={0} step={0.01} value={item.p||0} onChange={e=>updItem(arr,setArr,i,{p:+e.target.value})} style={numS}/></td>
+      <td style={{padding:'4px 6px'}}><input type='number' min={0} step={1} value={item.pb??25} onChange={e=>updItem(arr,setArr,i,{pb:+e.target.value})} style={numS} title={`Pail with buffer: ${fmtCAD((item.p||0)*(1+((item.pb??25)/100)))}`}/></td>
       <td style={{padding:'4px 6px'}}><button onClick={()=>delItem(arr,setArr,i)} style={{background:'none',border:'none',cursor:'pointer',color:'var(--muted-fg)',fontSize:14}}>×</button></td>
     </>
   );
 
-  const paintCols = [{label:'Product'},{label:'Gallon $',align:'right',width:80},{label:'Pail $',align:'right',width:80}];
+  // Buffer is a percentage added to that price: 25 turns $10 into $12.50.
+  const paintCols = [{label:'Product'},{label:'Gallon $',align:'right',width:80},{label:'Buffer %',align:'right',width:80},{label:'Pail $',align:'right',width:80},{label:'Buffer %',align:'right',width:80}];
 
   return (
     <div style={{padding:24,overflowY:'auto',height:'100%'}}>
@@ -4172,14 +4186,14 @@ function PaintInputsTab({paints,setPaints,ceilPaints,setCeilPaints,primers,setPr
           <p style={{fontSize:11,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--primary)',marginBottom:12}}>Paints</p>
           <DragTable items={paints} setItems={setPaints} columns={paintCols}
             renderRow={(item,i)=>paintRow(item,i,paints,setPaints)}
-            addLabel='Add paint' onAdd={()=>setPaints(p=>[...p,{n:'',g:0,p:0}])}/>
+            addLabel='Add paint' onAdd={()=>setPaints(p=>[...p,{n:'',g:0,p:0,gb:25,pb:25}])}/>
         </Card>
 
         <Card className='p-5'>
           <p style={{fontSize:11,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--primary)',marginBottom:12}}>Primers</p>
           <DragTable items={primers} setItems={setPrimers} columns={paintCols}
             renderRow={(item,i)=>paintRow(item,i,primers,setPrimers)}
-            addLabel='Add primer' onAdd={()=>setPrimers(p=>[...p,{n:'',g:0,p:0}])}/>
+            addLabel='Add primer' onAdd={()=>setPrimers(p=>[...p,{n:'',g:0,p:0,gb:25,pb:25}])}/>
         </Card>
 
         <Card className='p-5'>
@@ -4409,11 +4423,10 @@ function MasterEstimate(){
     discountPct:ps.labour.discount?(ps.labour.discPct||0):0,
     discountFlat:ps.labour.discountAmt?(ps.labour.discAmt||0):0,
     fieldWorkers:ps.labour.workers?.filter(w=>w.active).length||1,
-    matBuffer:ps.labour.matBuffer||1.25,
     _standards:ps.standards
   };
 
-  const paintTotal=calcPaintCosts(rooms,ps.paints||[],ps.ceilPaints||[],ps.primers||[],[...(ps.colours||[]),...(ps.swColours||[])],settings.matBuffer).total;
+  const paintTotal=calcPaintCosts(rooms,ps.paints||[],ps.ceilPaints||[],ps.primers||[],[...(ps.colours||[]),...(ps.swColours||[])]).total;
   const supplyTotal=rooms.reduce((s,r)=>s+calcRoomSupplyCost(r,ps.supplies||[]),0);
   const totals=calcTotals(rooms,settings,paintTotal+supplyTotal);
   const totalHrs=rooms.reduce((s,r)=>s+calcRoom(r,settings).totalHrs,0);
@@ -4856,15 +4869,14 @@ function buildBidProposalHtml(client,rooms,settings,totals,paints,ceilPaints,pri
   const gold='#C4922A';
   const clientAddr=client.address||'';
   const roomCalcs=rooms.map(r=>({room:r,calc:calcRoom(r,settings),lines:calcRoomLines(r,settings)}));
-  const paintData=calcPaintCosts(rooms,paints||[],ceilPaints||[],primers||[],[...(colours||[]),...(swColours||[])],settings.matBuffer||1.25);
+  const paintData=calcPaintCosts(rooms,paints||[],ceilPaints||[],primers||[],[...(colours||[]),...(swColours||[])]);
   const allColours=[...(colours||[]),...(swColours||[])];
   const getHex=name=>{const c=allColours.find(x=>x.n===name);return c?.h||null;};
   const prepLabelsMap={furniture:'Move furniture',plastic:'Cover w/ plastic',outlets:'Remove outlets',drywall:'Drywall repairs',caulking:'Caulking',cleanup:'Clean up'};
-  const matBuffer=settings.matBuffer||1.25;
   // Each room's materials, priced from the whole-estimate aggregation so a colour shared across
   // rooms (pails included) has its cost split between them in proportion to each room's area.
   const roomMaterials=(r)=>{
-    const own=calcPaintCosts([r],paints||[],ceilPaints||[],primers||[],allColours,matBuffer).lines;
+    const own=calcPaintCosts([r],paints||[],ceilPaints||[],primers||[],allColours).lines;
     return own.map(m=>{
       // Hand-entered quantities (unlisted surfaces) are priced per gallon/pail, so a
       // room's own cost is already its exact share — no pail consolidation to split.
@@ -4907,7 +4919,7 @@ function buildBidProposalHtml(client,rooms,settings,totals,paints,ceilPaints,pri
   }
   if(showQuote){
   html+='<div class="page">';
-  html+=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;padding-bottom:16px" class="border-gold"><div style="display:flex;gap:12px;align-items:center"><img src="${LOGO_PNG}" style="height:48px"><span style="font-size:20px;font-weight:700;color:${gold};letter-spacing:2px">KINGDOM PAINTING INC. QUOTE</span></div><div style="text-align:right"><p style="font-size:11px;color:#666">${today}</p><p style="font-size:10px;color:#999;margin-top:4px">HST# 71164 5556 RT0001</p></div></div>`;
+  html+=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;padding-bottom:16px" class="border-gold"><div style="display:flex;gap:12px;align-items:center"><img src="${LOGO_PNG}" style="height:48px"><span style="font-size:20px;font-weight:700;color:${gold};letter-spacing:2px">KINGDOM PAINTING INC.</span></div><div style="text-align:right"><p style="font-size:20px;font-weight:700;color:${gold};letter-spacing:2px">QUOTE</p><p style="font-size:11px;color:#666;margin-top:4px">${today}</p><p style="font-size:11px;color:#666">Valid until ${quoteValidUntilStr()}</p><p style="font-size:10px;color:#999;margin-top:4px">HST# 71164 5556 RT0001</p></div></div>`;
   html+=`<div style="display:flex;justify-content:space-between;gap:24px;margin-bottom:24px;font-size:12px"><div><p style="${PREP_LABEL_CSS}">Prepared For</p>`;
   html+=`<p style="font-weight:600">${client.name||'—'}</p>`;
   if(clientAddr){ const ci=clientAddr.indexOf(','); if(ci>=0){ html+=`<p style="color:#666">${clientAddr.slice(0,ci).trim()}</p><p style="color:#666">${clientAddr.slice(ci+1).trim()}</p>`; } else { html+=`<p style="color:#666">${clientAddr}</p>`; } }
@@ -4919,11 +4931,12 @@ function buildBidProposalHtml(client,rooms,settings,totals,paints,ceilPaints,pri
   rooms.forEach((r,ri)=>{
     const c=calcRoom(r,settings);
     const lines=[],prepItems=[];
-    if(r.ceiling?.enabled && r.ceiling.removeStucco && c.ceilSqft && !surfOff(r,'removeStucco')) lines.push(`Removing ${fmtN(c.ceilSqft)} square feet of stucco ceiling`);
-    if(r.walls?.enabled && c.wallSqft && !surfOff(r,'walls')) lines.push(`Painting ${r.walls.coats} coat${r.walls.coats>1?'s':''} on ${fmtN(c.wallSqft)} square feet of walls`);
-    if(r.ceiling?.enabled && c.ceilSqft && !surfOff(r,'ceiling')) lines.push(`Painting ${r.ceiling.coats} coat${r.ceiling.coats>1?'s':''} on ${fmtN(c.ceilSqft)} square feet of ceilings`);
-    if(r.baseboards?.enabled && c.perimLF && !surfOff(r,'baseboards')) lines.push(`Painting ${r.baseboards.coats} coat${r.baseboards.coats>1?'s':''} on ${fmtN(c.perimLF)} linear feet of baseboards`);
-    if(r.crown?.enabled && c.perimLF && !surfOff(r,'crown')) lines.push(`Painting ${r.crown.coats} coat${r.crown.coats>1?'s':''} on ${fmtN(c.perimLF)} linear feet of crown moulding`);
+    // Summary points: coats and counts only, no areas or lengths.
+    if(r.ceiling?.enabled && r.ceiling.removeStucco && c.ceilSqft && !surfOff(r,'removeStucco')) lines.push('Removing stucco ceiling');
+    if(r.walls?.enabled && c.wallSqft && !surfOff(r,'walls')) lines.push(`Painting ${r.walls.coats} coat${r.walls.coats>1?'s':''} on walls`);
+    if(r.ceiling?.enabled && c.ceilSqft && !surfOff(r,'ceiling')) lines.push(`Painting ${r.ceiling.coats} coat${r.ceiling.coats>1?'s':''} on ceilings`);
+    if(r.baseboards?.enabled && c.perimLF && !surfOff(r,'baseboards')) lines.push(`Painting ${r.baseboards.coats} coat${r.baseboards.coats>1?'s':''} on baseboards`);
+    if(r.crown?.enabled && c.perimLF && !surfOff(r,'crown')) lines.push(`Painting ${r.crown.coats} coat${r.crown.coats>1?'s':''} on crown moulding`);
     if(r.doors?.enabled){
       const fl=r.doors.flat||{};const sp=r.doors.sixPanel||{};const cu=r.doors.custom||{};
       if(fl.count>0 && !surfOff(r,'doors:flat')) lines.push(`Painting ${fl.coats||2} coat${(fl.coats||2)>1?'s':''} on ${fl.count} flat door${fl.count>1?'s':''}`);
@@ -4935,17 +4948,16 @@ function buildBidProposalHtml(client,rooms,settings,totals,paints,ceilPaints,pri
     const wc=r.windows?.dims?.length||0;
     if(r.windows?.enabled && wc>0 && !surfOff(r,'windows')) lines.push(`Painting ${r.windows.coats||2} coat${(r.windows.coats||2)>1?'s':''} on ${wc} window${wc>1?'s':''}`);
     if(r.doorFrames?.enabled && c.perimLF && !surfOff(r,'doorFrames')) lines.push(`Painting ${r.doorFrames.coats||2} coat${(r.doorFrames.coats||2)>1?'s':''} on door frames`);
-    stairScopeLines(r).forEach(l=>lines.push(l));
-    floorScopeLines(r).forEach(l=>lines.push(l));
+    stairScopeLines(r,true).forEach(l=>lines.push(l));
+    floorScopeLines(r,true).forEach(l=>lines.push(l));
     customScopeLines(r).forEach(l=>lines.push(l));
     Object.entries(prepLabelsMap).forEach(([k,v])=>{if(r.prep?.[k])prepItems.push(v);});
     if(r.prep?.custom) prepItems.push(r.prep.custom);
     const mats=roomMaterials(r);
     const supplyCost=calcRoomSupplyCost(r,supplies||[]);
+    const matTotal=mats.reduce((s,m)=>s+m.lineCost,0)+supplyCost;
     const secHead='font-size:10px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:0.04em';
-    // Item names what is being charged; the room name heads the description.
-    html+=`<tr><td style="font-weight:600;white-space:nowrap;vertical-align:top">${r.excludePaintCost?'Labour':'Labour &amp; Materials'}</td><td>`;
-    html+=`<p style="font-weight:600;margin-bottom:4px">${r.name}</p>`;
+    html+=`<tr><td style="font-weight:600;white-space:nowrap;vertical-align:top">${r.name}</td><td>`;
     html+=`<p style="${secHead}">Labour</p>`;
     if(prepItems.length) html+=`<p style="margin-bottom:4px"><strong>Prep:</strong> ${prepItems.join(', ')}</p>`;
     html+=`<p>${lines.join('<br>')}</p>`;
@@ -4959,14 +4971,14 @@ function buildBidProposalHtml(client,rooms,settings,totals,paints,ceilPaints,pri
       if(supplyCost>0) html+=`<p style="font-size:11px;color:#444">Supplies</p>`;
       html+=`</div>`;
     }
-    // The subtotal covers every room, so it shows once, on the first row.
-    const amt = ri===0 ? fmtC(totals.discounted+(totals.materialCost||0)) : '';
-    html+=`</td><td style="text-align:right;vertical-align:top;font-weight:600;white-space:nowrap">${amt}</td></tr>`;
+    // The room's own price: labour plus its materials.
+    html+=`</td><td style="text-align:right;vertical-align:top;font-weight:600;white-space:nowrap">${fmtC(c.cost+matTotal)}</td></tr>`;
   });
   html+='</tbody></table>';
   html+=`<div style="margin-top:24px;padding-top:16px" class="border-gold"><table style="width:auto;margin-left:auto"><tr><td style="text-align:right;padding:4px 16px;color:#888">Subtotal</td><td style="text-align:right;padding:4px 0;font-weight:600">${fmtC(totals.discounted+(totals.materialCost||0))}</td></tr>`;
-  html+=`<tr><td style="text-align:right;padding:4px 16px;color:#888">Labour HST (13%)</td><td style="text-align:right;padding:4px 0">${fmtC(totals.taxAmt)}</td></tr>`;
+  html+=`<tr><td style="text-align:right;padding:4px 16px;color:#888">HST (13%)</td><td style="text-align:right;padding:4px 0">${fmtC(totals.taxAmt)}</td></tr>`;
   html+=`<tr style="border-top:2px solid ${gold}"><td style="text-align:right;padding:8px 16px;font-weight:700;font-size:14px" class="gold">Total</td><td style="text-align:right;padding:8px 0;font-weight:700;font-size:14px" class="gold">${fmtC(totals.total)}</td></tr></table></div>`;
+  html+=`<p style="margin-top:24px;padding-top:16px;border-top:1px solid #eee;font-size:11px;color:#666;text-align:center">${QUOTE_CLOSING}</p>`;
   html+='</div>';
   }
   if(mode!=='quote'){
@@ -5148,10 +5160,19 @@ function exportBidPDF(client,rooms,settings,totals,paints,ceilPaints,primers,col
 // document shows the same thing.
 const COMPANY_INFO={
   name:'Kingdom Painting Inc.',
-  addrLines:['25 Fieldview Cres','Markham, ON'],
+  addrLines:['25 Fieldview Cres','Markham, ON L3R 3H6'],
   phone:'(647) 449-6611',
   email:'info@kingdompainting.ca',
+  website:'www.kingdompainting.ca',
 };
+// Quotes stay valid for one month from the day they are issued.
+function quoteValidUntilStr(from=new Date()){
+  const d=new Date(from);
+  d.setMonth(d.getMonth()+1);
+  return d.toLocaleDateString('en-CA',{year:'numeric',month:'long',day:'numeric'});
+}
+// Closing note at the foot of the quote.
+const QUOTE_CLOSING='Thank you for considering Kingdom Painting Inc. Questions? Call or text (647) 449-6611 or email info@kingdompainting.ca';
 const PREP_LABEL_CSS='font-weight:600;color:#888;font-size:10px;text-transform:uppercase;margin-bottom:4px';
 // "Prepared By" block as an HTML string, for the generated documents.
 function preparedByHtml(){
@@ -5161,6 +5182,7 @@ function preparedByHtml(){
   c.addrLines.forEach(l=>{ h+=`<p style="color:#666">${l}</p>`; });
   h+=`<p style="color:#666">${c.phone}</p>`;
   h+=`<p style="color:#666">${c.email}</p>`;
+  h+=`<p style="color:#666">${c.website}</p>`;
   return h+'</div>';
 }
 // Same block for the on-screen tabs.
@@ -5173,6 +5195,7 @@ function PreparedBy(){
       {c.addrLines.map((l,i)=><p key={i} style={{color:'#666'}}>{l}</p>)}
       <p style={{color:'#666'}}>{c.phone}</p>
       <p style={{color:'#666'}}>{c.email}</p>
+      <p style={{color:'#666'}}>{c.website}</p>
     </div>
   );
 }

@@ -2937,6 +2937,19 @@ function RoomCard({room,settings,onChange,onRemove,primers,paints,ceilPaints,col
               </div>
             )}
             <SurfaceToggle label='Baseboards' field='baseboards' room={room} u={u} cbStyle={cbStyle} surfaceSelectStyle={surfaceSelectStyle}/><SurfaceToggle label='Crown Moulding' field='crown' room={room} u={u} cbStyle={cbStyle} surfaceSelectStyle={surfaceSelectStyle}/>
+            {/* Door frames are priced per frame, so they carry their own count. */}
+            <div style={{display:'flex',alignItems:'center',padding:'4px 0',gap:8}}>
+              <label style={{fontSize:12,display:'flex',gap:6,alignItems:'center',width:140,flexShrink:0}}>
+                <input type='checkbox' checked={room.doorFrames?.enabled||false} onChange={e=>u({doorFrames:{...room.doorFrames,enabled:e.target.checked}})} style={cbStyle}/>
+                Door Frames
+              </label>
+              {room.doorFrames?.enabled&&<>
+                <Input type='number' min={0} value={room.doorFrames?.count||''} onChange={e=>u({doorFrames:{...room.doorFrames,count:+e.target.value}})} placeholder='#' style={{width:45,padding:'4px 6px',fontSize:11,minWidth:0}}/>
+                <select value={room.doorFrames?.coats||2} onChange={e=>u({doorFrames:{...room.doorFrames,coats:+e.target.value}})} style={surfaceSelectStyle}>
+                  <option value={1}>1 coat</option><option value={2}>2 coats</option><option value={3}>Primer & 2 coats</option>
+                </select>
+              </>}
+            </div>
             <div style={{padding:'4px 0'}}>
               <label style={{fontSize:12,display:'flex',gap:6,alignItems:'center'}}>
                 <input type='checkbox' checked={room.doors?.enabled||false} onChange={e=>u({doors:{...room.doors,enabled:e.target.checked}})} style={cbStyle}/>
@@ -3489,7 +3502,7 @@ function BreakdownTab({rooms,settings,paints,ceilPaints,primers,colours,swColour
 }
 
 // ─── QUOTE TAB ────────────────────────────────────────────────────────────────
-function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colours,swColours,supplies,projectName}){
+function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colours,swColours,supplies}){
   const fmtN=n=>Math.round(n).toLocaleString('en-CA');
   const todayStr=new Date().toLocaleDateString('en-CA',{year:'numeric',month:'long',day:'numeric'});
   const validUntilStr=quoteValidUntilStr();
@@ -3541,13 +3554,6 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
     return out;
   };
 
-  const tHrs=rooms.reduce((s,r)=>s+calcRoom(r,settings).totalHrs,0);
-  const {days:estDays}=projectHoursAndDays(tHrs,settings);
-  const surfaceKinds=[...new Set(rooms.flatMap(r=>calcRoomLines(r,settings)
-    .filter(ln=>(ln.coats>0||ln.direct)&&!surfOff(r,ln.key)).map(ln=>ln.surface.toLowerCase())))];
-  const summaryText=rooms.length
-    ? `Repaint of ${rooms.length} room${rooms.length!==1?'s':''}${surfaceKinds.length?`: ${surfaceKinds.join(', ')}`:''}. All work includes full surface prep, floor and furniture protection, and daily cleanup.`
-    : 'No rooms have been added to this estimate yet.';
   const addrParts=(client.address||'').split(',');
   const discount=totals.labourSubtotal-totals.discounted;
 
@@ -3579,7 +3585,7 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
         <DocHeader title='QUOTE' rows={[['Date',todayStr],['Valid until',validUntilStr]]}/>
 
         {/* PARTIES */}
-        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:24,margin:'24px 0 20px'}}>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:24,margin:'24px 0 20px'}}>
           <div>
             <div style={labelS}>Prepared for</div>
             <p style={{fontSize:11.5,fontWeight:600}}>{client.name||'—'}</p>
@@ -3592,24 +3598,13 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
             <p style={{fontSize:11.5,fontWeight:600}}>{addrParts[0]?.trim()||'—'}</p>
             {addrParts.length>1&&<p style={{fontSize:11.5,color:muted}}>{addrParts.slice(1).join(',').trim()}</p>}
           </div>
-          <div>
-            <div style={labelS}>Project</div>
-            <p style={{fontSize:11.5,fontWeight:600}}>{projectName||'Painting project'}</p>
-            <p style={{fontSize:11.5,color:muted}}>Duration: about {estDays} working day{estDays===1?'':'s'}</p>
-          </div>
-        </div>
-
-        <div style={{background:goldSoft,borderLeft:`3px solid ${gold}`,padding:'12px 16px',marginBottom:24,fontSize:12}}>
-          {summaryText}
         </div>
 
         {/* SCOPE */}
-        <h2 style={h2S}>Scope of work</h2>
         <table style={{width:'100%',borderCollapse:'collapse'}}>
           <thead><tr>
-            <th style={{...thS,width:28}}></th>
-            <th style={thS}>Room &amp; surfaces</th>
-            <th style={thS}>Products &amp; colours</th>
+            <th style={thS}>Item</th>
+            <th style={thS}>Description</th>
             <th style={{...thS,textAlign:'right'}}>Price</th>
           </tr></thead>
           <tbody>
@@ -3617,7 +3612,6 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
               const bullets=roomBullets(r), finishes=roomFinishes(r), prep=roomPrep(r);
               return (
                 <tr key={r.id} style={{breakInside:'avoid'}}>
-                  <td style={{...tdS,...mont,width:28,color:gold,fontWeight:700}}>{String(i+1).padStart(2,'0')}</td>
                   <td style={tdS}>
                     <div style={{fontWeight:600,fontSize:13,marginBottom:4}}>{r.name}</div>
                     <ul style={{listStyle:'none',color:'#3a3a3d'}}>
@@ -4280,6 +4274,19 @@ function StandardsTab({standards,setStandards,onSave}){
     });
   };
 
+  // Doors, door frames and windows hold {unit,hr} per coat rather than a rate.
+  const updUnit = (surface,coats,field,val)=>{
+    setStandards(prev=>{
+      const cur=prev[surface]?.[coats];
+      const base=(cur&&typeof cur==='object')?cur:{unit:0,hr:0};
+      return {...prev,[surface]:{...prev[surface],[coats]:{...base,[field]:val}}};
+    });
+  };
+  const unitVal=(surface,coats,field)=>{
+    const v=standards[surface]?.[coats];
+    return (v&&typeof v==='object')?(v[field]??''):'';
+  };
+
   const numS = {width:80,textAlign:'right',fontSize:13,padding:'4px 8px',border:'1px solid var(--border)',borderRadius:6,background:'var(--card)',color:'var(--fg)'};
 
   const coatTable = (surface,subtitle)=>(
@@ -4294,6 +4301,40 @@ function StandardsTab({standards,setStandards,onSave}){
         </tbody>
       </table>
     </div>
+  );
+
+  // Per-unit rows: a set price and a time for one item, by coats.
+  const unitRow = (surface,coats,label)=>(
+    <tr style={{borderBottom:'1px solid rgba(0,0,0,0.05)'}}>
+      <td style={{padding:'6px 8px'}}>{label}</td>
+      <td style={{padding:'6px 8px',textAlign:'right'}}><input type='number' min={0} step={0.01} value={unitVal(surface,coats,'unit')} onChange={e=>updUnit(surface,coats,'unit',+e.target.value)} style={{...numS,width:76}}/></td>
+      <td style={{padding:'6px 8px',textAlign:'right'}}><input type='number' min={0} step={0.05} value={unitVal(surface,coats,'hr')} onChange={e=>updUnit(surface,coats,'hr',+e.target.value)} style={{...numS,width:70}}/></td>
+    </tr>
+  );
+  const unitCoatTable = (surface,subtitle)=>(
+    <div>
+      {subtitle&&<p style={{fontSize:10,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.07em',color:'var(--muted-fg)',margin:'4px 0 6px'}}>{subtitle}</p>}
+      <table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
+        <thead><tr style={{borderBottom:'1px solid var(--border)'}}>
+          <th style={{textAlign:'left',padding:'6px 8px',fontSize:11,color:'var(--muted-fg)',fontWeight:600}}>Coats</th>
+          <th style={{textAlign:'right',padding:'6px 8px',fontSize:11,color:'var(--muted-fg)',fontWeight:600}}>Unit $</th>
+          <th style={{textAlign:'right',padding:'6px 8px',fontSize:11,color:'var(--muted-fg)',fontWeight:600}}>Hr</th>
+        </tr></thead>
+        <tbody>
+          {unitRow(surface,1,'1 coat')}
+          {unitRow(surface,2,'2 coats')}
+          {unitRow(surface,3,'Primer & 2 coats')}
+        </tbody>
+      </table>
+    </div>
+  );
+  // Same, with the surface name spanning its three coat rows.
+  const unitTrimTable = (surface,label)=>(
+    <>
+      <tr style={{borderBottom:'1px solid rgba(0,0,0,0.05)'}}><td rowSpan={3} style={{padding:'6px 8px',verticalAlign:'top',fontWeight:500}}>{label}</td><td style={{padding:'6px 8px'}}>1</td><td style={{padding:'6px 8px',textAlign:'right'}}><input type='number' min={0} step={0.01} value={unitVal(surface,1,'unit')} onChange={e=>updUnit(surface,1,'unit',+e.target.value)} style={{...numS,width:70}}/></td><td style={{padding:'6px 8px',textAlign:'right'}}><input type='number' min={0} step={0.05} value={unitVal(surface,1,'hr')} onChange={e=>updUnit(surface,1,'hr',+e.target.value)} style={{...numS,width:62}}/></td></tr>
+      <tr style={{borderBottom:'1px solid rgba(0,0,0,0.05)'}}><td style={{padding:'6px 8px'}}>2</td><td style={{padding:'6px 8px',textAlign:'right'}}><input type='number' min={0} step={0.01} value={unitVal(surface,2,'unit')} onChange={e=>updUnit(surface,2,'unit',+e.target.value)} style={{...numS,width:70}}/></td><td style={{padding:'6px 8px',textAlign:'right'}}><input type='number' min={0} step={0.05} value={unitVal(surface,2,'hr')} onChange={e=>updUnit(surface,2,'hr',+e.target.value)} style={{...numS,width:62}}/></td></tr>
+      <tr style={{borderBottom:'1px solid var(--border)'}}><td style={{padding:'6px 8px'}}>Primer & 2 Coats</td><td style={{padding:'6px 8px',textAlign:'right'}}><input type='number' min={0} step={0.01} value={unitVal(surface,3,'unit')} onChange={e=>updUnit(surface,3,'unit',+e.target.value)} style={{...numS,width:70}}/></td><td style={{padding:'6px 8px',textAlign:'right'}}><input type='number' min={0} step={0.05} value={unitVal(surface,3,'hr')} onChange={e=>updUnit(surface,3,'hr',+e.target.value)} style={{...numS,width:62}}/></td></tr>
+    </>
   );
 
   const trimTable = (surface,label)=>(
@@ -4355,19 +4396,30 @@ function StandardsTab({standards,setStandards,onSave}){
             <tbody>
               {trimTable('baseboards','Baseboards')}
               {trimTable('crown','Crown')}
-              {trimTable('doorFrames','Door Frames')}
-              {trimTable('windows','Windows')}
+            </tbody>
+          </table>
+          <p style={{fontSize:11,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--primary)',margin:'18px 0 12px'}}>Trims — per unit</p>
+          <table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
+            <thead><tr style={{borderBottom:'1px solid var(--border)'}}>
+              <th style={{textAlign:'left',padding:'6px 8px',fontSize:11,color:'var(--muted-fg)',fontWeight:600}}>Surface</th>
+              <th style={{textAlign:'left',padding:'6px 8px',fontSize:11,color:'var(--muted-fg)',fontWeight:600}}>Coats</th>
+              <th style={{textAlign:'right',padding:'6px 8px',fontSize:11,color:'var(--muted-fg)',fontWeight:600}}>Unit $</th>
+              <th style={{textAlign:'right',padding:'6px 8px',fontSize:11,color:'var(--muted-fg)',fontWeight:600}}>Hr</th>
+            </tr></thead>
+            <tbody>
+              {unitTrimTable('doorFrames','Door Frames')}
+              {unitTrimTable('windows','Windows')}
             </tbody>
           </table>
         </Card>
 
         <Card className='p-5'>
-          <p style={{fontSize:11,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--primary)',marginBottom:12}}>Doors — sqft per hour</p>
-          {coatTable('doorsFlat','Flat')}
+          <p style={{fontSize:11,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em',color:'var(--primary)',marginBottom:12}}>Doors — per unit</p>
+          {unitCoatTable('doorsFlat','Flat')}
           <div style={{borderTop:'1px solid var(--border)',margin:'12px 0 10px'}}/>
-          {coatTable('doors6Panel','6 Panel')}
+          {unitCoatTable('doors6Panel','6 Panel')}
           <div style={{borderTop:'1px solid var(--border)',margin:'12px 0 10px'}}/>
-          {coatTable('doorsCustom','Custom')}
+          {unitCoatTable('doorsCustom','Custom')}
         </Card>
 
         <Card className='p-5'>
@@ -4723,7 +4775,6 @@ function MasterEstimate(){
         )}
         {activeTab==='quote'&&(
           <QuoteTab rooms={rooms} settings={settings} client={client} totals={totals}
-            projectName={deals.find(d=>d.id===selectedDealId)?.dealName||''}
             paints={ps.paints} ceilPaints={ps.ceilPaints} primers={ps.primers} colours={ps.colours} swColours={ps.swColours} supplies={ps.supplies}/>
         )}
         {activeTab==='contract'&&(

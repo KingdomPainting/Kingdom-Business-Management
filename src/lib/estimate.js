@@ -113,12 +113,14 @@ export const DEFAULT_STANDARDS = {
   removeStucco:{rate:0.75},
   baseboards:{1:100,2:60,3:40},
   crown:{1:90,2:55,3:35},
-  doorFrames:{1:170,2:102,3:65},
-  windows:{1:100,2:60,3:40},
-  doors:{1:84,2:42,3:21},
-  doorsFlat:{1:84,2:42,3:21},
-  doors6Panel:{1:70,2:35,3:18},
-  doorsCustom:{1:60,2:30,3:15},
+  // Doors, door frames and windows are priced per unit: a set price and a time
+  // per item, each multiplied by the count entered on the room card.
+  doorFrames:{1:{unit:15,hr:0.2},2:{unit:30,hr:0.4},3:{unit:55,hr:0.7}},
+  windows:{1:{unit:15,hr:0.2},2:{unit:30,hr:0.4},3:{unit:55,hr:0.7}},
+  doors:{1:{unit:20,hr:0.25},2:{unit:40,hr:0.5},3:{unit:80,hr:1}},
+  doorsFlat:{1:{unit:20,hr:0.25},2:{unit:40,hr:0.5},3:{unit:80,hr:1}},
+  doors6Panel:{1:{unit:25,hr:0.3},2:{unit:50,hr:0.6},3:{unit:95,hr:1.2}},
+  doorsCustom:{1:{unit:30,hr:0.35},2:{unit:60,hr:0.7},3:{unit:115,hr:1.4}},
   // Stairs — pieces per hour, except the landing which is sqft per hour.
   stairsTread:{1:12,2:8,3:5},
   stairsRisers:{1:16,2:10,3:6},
@@ -129,6 +131,22 @@ export const DEFAULT_STANDARDS = {
   stairsPost:{1:8,2:5,3:3},
   floor:{1:250,2:150,3:95},
 };
+
+// Per-unit standard for doors, door frames and windows: a set price and a time
+// for one item. Anything still holding an old sqft/hr or lf/hr number predates
+// this and falls back to the default, so the Standards tab can be reviewed.
+export const UNIT_STD_KEYS=['doors','doorsFlat','doors6Panel','doorsCustom','doorFrames','windows'];
+export function unitStd(std, key, coats){
+  const c = coats||2;
+  const v = std?.[key]?.[c];
+  if(v && typeof v==='object') return { unit:+v.unit||0, hr:+v.hr||0 };
+  const d = DEFAULT_STANDARDS[key]?.[c] || {};
+  return { unit:+d.unit||0, hr:+d.hr||0 };
+}
+// How many windows a room is quoting: the measured list, else a plain count.
+export function roomWindowCount(room){
+  return (room?.windows?.dims?.length) || (+room?.windows?.count||0) || 0;
+}
 
 // Paint-selection groups on the room card. Each maps to the room.paint fields it
 // owns, and can be synced across every room via the "All rooms" box.
@@ -165,7 +183,7 @@ export function newRoom(id, number){
     ceilSegs:[{l:0,w:0},{l:0,w:0}],
     walls:{enabled:true,coats:2}, ceiling:{enabled:false,coats:2,type:'flat',removeStucco:false},
     baseboards:{enabled:false,coats:2}, crown:{enabled:false,coats:2},
-    doorFrames:{enabled:false,coats:2},
+    doorFrames:{enabled:false,coats:2,count:0},
     doors:{enabled:false,flat:{count:0,coats:2},sixPanel:{count:0,coats:2},custom:{count:0,coats:2}},
     windows:{enabled:false,coats:2,dims:[{l:0,w:0}]},
     stairs:{enabled:false,
@@ -257,14 +275,25 @@ export function calcRoom(room, settings){
   }
   if(!ex.has('baseboards') && room.baseboards?.enabled && perimLF) hrs += perimLF / (std.baseboards?.[room.baseboards.coats] || 60);
   if(!ex.has('crown') && room.crown?.enabled && perimLF) hrs += perimLF / (std.crown?.[room.crown.coats] || 55);
-  if(!ex.has('doorFrames') && room.doorFrames?.enabled && perimLF) hrs += perimLF / (std.doorFrames?.[room.doorFrames.coats] || 102);
+  // Doors, door frames and windows are priced per unit. The set price is the
+  // whole charge for the item, so it goes straight onto the cost; the per-item
+  // time feeds the project hours for scheduling rather than a second charge.
+  let unitCost = 0, unitHrs = 0;
+  const addUnits = (key,coats,count,exKey)=>{
+    const n = +count||0;
+    if(!(n>0) || ex.has(exKey)) return;
+    const u = unitStd(std,key,coats);
+    unitCost += u.unit*n;
+    unitHrs  += u.hr*n;
+  };
+  if(room.doorFrames?.enabled) addUnits('doorFrames',room.doorFrames.coats,room.doorFrames.count,'doorFrames');
   if(room.doors?.enabled){
     const fl=room.doors.flat||{};const sp=room.doors.sixPanel||{};const cu=room.doors.custom||{};
-    if(fl.count>0 && !ex.has('doors:flat')) hrs+=(fl.count*21)/(std.doorsFlat?.[fl.coats]||std.doors?.[fl.coats]||42);
-    if(sp.count>0 && !ex.has('doors:sixPanel')) hrs+=(sp.count*21)/(std.doors6Panel?.[sp.coats]||std.doors?.[sp.coats]||42);
-    if(cu.count>0 && !ex.has('doors:custom')) hrs+=(cu.count*21)/(std.doorsCustom?.[cu.coats]||std.doors?.[cu.coats]||42);
-  } else if(room.doors?.count > 0 && !ex.has('doors')) hrs += (room.doors.count * 21) / (std.doors?.[room.doors.coats] || 42);
-  if(!ex.has('windows') && room.windows?.enabled && winLF) hrs += winLF / (std.windows?.[room.windows.coats] || 60);
+    addUnits('doorsFlat',fl.coats,fl.count,'doors:flat');
+    addUnits('doors6Panel',sp.coats,sp.count,'doors:sixPanel');
+    addUnits('doorsCustom',cu.coats,cu.count,'doors:custom');
+  } else addUnits('doors',room.doors?.coats,room.doors?.count,'doors');
+  if(room.windows?.enabled) addUnits('windows',room.windows.coats,roomWindowCount(room),'windows');
   if(room.stairs?.enabled){
     STAIR_ITEMS.forEach(it=>{
       if(it.dims) return;
@@ -298,8 +327,8 @@ export function calcRoom(room, settings){
   // Hours are split across the active field workers so the cost matches the
   // Breakdown tab (which shows per-worker hours); totalHrs stays raw (man-hours).
   const workers = Math.max(1, settings.fieldWorkers || 1);
-  const cost = (hrs / workers) * (settings.hourlyRate || 65) * (settings.labourBuffer || 1.25) + stuccoCost + customCost;
-  return { wallSqft, ceilSqft, perimLF, winLF, totalHrs: hrs + stuccoHrs + customHrs, cost };
+  const cost = (hrs / workers) * (settings.hourlyRate || 65) * (settings.labourBuffer || 1.25) + stuccoCost + customCost + unitCost;
+  return { wallSqft, ceilSqft, perimLF, winLF, totalHrs: hrs + stuccoHrs + customHrs + unitHrs, cost };
 }
 
 export function calcTotals(rooms, settings, materialCost=0){
@@ -352,30 +381,21 @@ export function calcRoomLines(room, settings){
     const h = perimLF/r;
     lines.push({key:'crown',surface:'Crown',area:Math.round(perimLF),areaUnit:'lf',coats:room.crown.coats,rate:r,rateLabel:'lf/hr',hours:h,cost:h*rate});
   }
-  if(room.doorFrames?.enabled && perimLF){
-    const r = std.doorFrames?.[room.doorFrames.coats]||102;
-    const h = perimLF/r;
-    lines.push({key:'doorFrames',surface:'Door Frames',area:Math.round(perimLF),areaUnit:'lf',coats:room.doorFrames.coats,rate:r,rateLabel:'lf/hr',hours:h,cost:h*rate});
-  }
+  // Per-unit items: the set price is the line's cost outright, so they are
+  // flagged direct and carry no area.
+  const unitLine=(key,stdKey,label,coats,count)=>{
+    const n=+count||0;
+    if(!(n>0)) return;
+    const u=unitStd(std,stdKey,coats);
+    lines.push({key,surface:`${label} (${n})`,area:null,areaUnit:'',coats:coats||2,
+      rate:u.unit,rateLabel:'$/ea',hours:u.hr*n,cost:u.unit*n,direct:true});
+  };
+  if(room.doorFrames?.enabled) unitLine('doorFrames','doorFrames','Door Frames',room.doorFrames.coats,room.doorFrames.count);
   if(room.doors?.enabled){
     const types=[['Flat',room.doors.flat,'doorsFlat','doors:flat'],['6 Panel',room.doors.sixPanel,'doors6Panel','doors:sixPanel'],['Custom',room.doors.custom,'doorsCustom','doors:custom']];
-    types.forEach(([label,dt,stdKey,exKey])=>{
-      if(dt?.count>0){
-        const r=std[stdKey]?.[dt.coats]||std.doors?.[dt.coats]||42;
-        const sqft=dt.count*21;const h=sqft/r;
-        lines.push({key:exKey,surface:`Doors - ${label} (${dt.count})`,area:sqft,areaUnit:'sqft',coats:dt.coats,rate:r,rateLabel:'sqft/hr',hours:h,cost:h*rate});
-      }
-    });
-  } else if(room.doors?.count > 0){
-    const r = std.doors?.[room.doors.coats]||42;
-    const sqft = room.doors.count*21;const h = sqft/r;
-    lines.push({key:'doors',surface:`Doors (${room.doors.count})`,area:sqft,areaUnit:'sqft',coats:room.doors.coats,rate:r,rateLabel:'sqft/hr',hours:h,cost:h*rate});
-  }
-  if(room.windows?.enabled && winLF){
-    const r = std.windows?.[room.windows.coats]||60;
-    const h = winLF/r;
-    lines.push({key:'windows',surface:`Windows (${room.windows.dims?.length||0})`,area:Math.round(winLF),areaUnit:'lf',coats:room.windows.coats,rate:r,rateLabel:'lf/hr',hours:h,cost:h*rate});
-  }
+    types.forEach(([label,dt,stdKey,exKey])=>unitLine(exKey,stdKey,`Doors - ${label}`,dt?.coats,dt?.count));
+  } else unitLine('doors','doors','Doors',room.doors?.coats,room.doors?.count);
+  if(room.windows?.enabled) unitLine('windows','windows','Windows',room.windows.coats,roomWindowCount(room));
   if(room.stairs?.enabled){
     STAIR_ITEMS.forEach(it=>{
       if(it.dims) return;

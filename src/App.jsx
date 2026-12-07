@@ -3489,7 +3489,7 @@ function BreakdownTab({rooms,settings,paints,ceilPaints,primers,colours,swColour
 }
 
 // ─── QUOTE TAB ────────────────────────────────────────────────────────────────
-function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colours,swColours,supplies,projectName}){
+function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colours,swColours,supplies}){
   const fmtN=n=>Math.round(n).toLocaleString('en-CA');
   const todayStr=new Date().toLocaleDateString('en-CA',{year:'numeric',month:'long',day:'numeric'});
   const validUntilStr=quoteValidUntilStr();
@@ -3541,13 +3541,6 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
     return out;
   };
 
-  const tHrs=rooms.reduce((s,r)=>s+calcRoom(r,settings).totalHrs,0);
-  const {days:estDays}=projectHoursAndDays(tHrs,settings);
-  const surfaceKinds=[...new Set(rooms.flatMap(r=>calcRoomLines(r,settings)
-    .filter(ln=>(ln.coats>0||ln.direct)&&!surfOff(r,ln.key)).map(ln=>ln.surface.toLowerCase())))];
-  const summaryText=rooms.length
-    ? `Repaint of ${rooms.length} room${rooms.length!==1?'s':''}${surfaceKinds.length?`: ${surfaceKinds.join(', ')}`:''}. All work includes full surface prep, floor and furniture protection, and daily cleanup.`
-    : 'No rooms have been added to this estimate yet.';
   const addrParts=(client.address||'').split(',');
   const discount=totals.labourSubtotal-totals.discounted;
 
@@ -3579,7 +3572,7 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
         <DocHeader title='QUOTE' rows={[['Date',todayStr],['Valid until',validUntilStr]]}/>
 
         {/* PARTIES */}
-        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:24,margin:'24px 0 20px'}}>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:24,margin:'24px 0 20px'}}>
           <div>
             <div style={labelS}>Prepared for</div>
             <p style={{fontSize:11.5,fontWeight:600}}>{client.name||'—'}</p>
@@ -3592,24 +3585,13 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
             <p style={{fontSize:11.5,fontWeight:600}}>{addrParts[0]?.trim()||'—'}</p>
             {addrParts.length>1&&<p style={{fontSize:11.5,color:muted}}>{addrParts.slice(1).join(',').trim()}</p>}
           </div>
-          <div>
-            <div style={labelS}>Project</div>
-            <p style={{fontSize:11.5,fontWeight:600}}>{projectName||'Painting project'}</p>
-            <p style={{fontSize:11.5,color:muted}}>Duration: about {estDays} working day{estDays===1?'':'s'}</p>
-          </div>
-        </div>
-
-        <div style={{background:goldSoft,borderLeft:`3px solid ${gold}`,padding:'12px 16px',marginBottom:24,fontSize:12}}>
-          {summaryText}
         </div>
 
         {/* SCOPE */}
-        <h2 style={h2S}>Scope of work</h2>
         <table style={{width:'100%',borderCollapse:'collapse'}}>
           <thead><tr>
-            <th style={{...thS,width:28}}></th>
-            <th style={thS}>Room &amp; surfaces</th>
-            <th style={thS}>Products &amp; colours</th>
+            <th style={thS}>Item</th>
+            <th style={thS}>Description</th>
             <th style={{...thS,textAlign:'right'}}>Price</th>
           </tr></thead>
           <tbody>
@@ -3617,7 +3599,6 @@ function QuoteTab({rooms,settings,client,totals,paints,ceilPaints,primers,colour
               const bullets=roomBullets(r), finishes=roomFinishes(r), prep=roomPrep(r);
               return (
                 <tr key={r.id} style={{breakInside:'avoid'}}>
-                  <td style={{...tdS,...mont,width:28,color:gold,fontWeight:700}}>{String(i+1).padStart(2,'0')}</td>
                   <td style={tdS}>
                     <div style={{fontWeight:600,fontSize:13,marginBottom:4}}>{r.name}</div>
                     <ul style={{listStyle:'none',color:'#3a3a3d'}}>
@@ -4723,7 +4704,6 @@ function MasterEstimate(){
         )}
         {activeTab==='quote'&&(
           <QuoteTab rooms={rooms} settings={settings} client={client} totals={totals}
-            projectName={deals.find(d=>d.id===selectedDealId)?.dealName||''}
             paints={ps.paints} ceilPaints={ps.ceilPaints} primers={ps.primers} colours={ps.colours} swColours={ps.swColours} supplies={ps.supplies}/>
         )}
         {activeTab==='contract'&&(

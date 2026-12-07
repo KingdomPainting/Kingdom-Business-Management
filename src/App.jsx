@@ -630,7 +630,12 @@ function DealModal({open,onClose,deal,contacts,onSaved,defaultStage='Lead',onAdd
     scheduleDays:x.scheduleDays.map(d=>d.endTime===x.endTime?{...d,endTime:v}:d)
   }));
 
-  const removeDayLocal=(date)=>setF(x=>({...x,scheduleDays:x.scheduleDays.filter(d=>d.date!==date)}));
+  // Removing the last scheduled day clears the schedule outright, rather than
+  // leaving a start and end date behind with no days against them.
+  const removeDayLocal=(date)=>setF(x=>{
+    const scheduleDays=(x.scheduleDays||[]).filter(d=>d.date!==date);
+    return scheduleDays.length ? {...x,scheduleDays} : {...x,scheduleDays,startDate:'',endDate:''};
+  });
   const updateDayTime=(date,key,val)=>setF(x=>({...x,scheduleDays:x.scheduleDays.map(d=>d.date===date?{...d,[key]:val}:d)}));
 
   const toggleLabel=l=>setF(x=>({...x,labels:x.labels.includes(l)?x.labels.filter(v=>v!==l):[...x.labels,l]}));
@@ -2091,6 +2096,17 @@ function Pipeline({showToast}){
       load();
     }
   };
+  // Step a card back a column. No scheduled task is created on the way back —
+  // a card returning to Scheduled already has one.
+  const goBack=async deal=>{
+    const idx=STAGES.indexOf(deal.stage||'Lead');
+    if(idx>0){
+      const newStage=STAGES[idx-1];
+      await api.saveDeal({stage:newStage},deal.id);
+      showToast(`Moved back to ${newStage}`);
+      load();
+    }
+  };
 
   const savePhoto=async(dealId,photo)=>{
     const deal=deals.find(d=>d.id===dealId);
@@ -2154,6 +2170,8 @@ function Pipeline({showToast}){
           });
           const sv=sd.reduce((s,d)=>s+(d.value||0),0);
           const isLast=stage===STAGES[STAGES.length-1];
+          const isFirst=stage===STAGES[0];
+          const prevStage=STAGES[STAGES.indexOf(stage)-1];
           const isTarget=dragOver===stage&&dragId&&api.getDeals().find(d=>d.id===dragId)?.stage!==stage;
           return (
             <div key={stage}
@@ -2268,14 +2286,26 @@ function Pipeline({showToast}){
                           )}
                         </div>
                       </div>
-                      {/* Advance */}
-                      {!isLast&&(
-                        <button onClick={e=>{e.stopPropagation();advance(deal);}}
-                          style={{marginTop:10,width:'100%',display:'flex',alignItems:'center',justifyContent:'center',gap:4,fontSize:12,fontWeight:500,color:'var(--muted-fg)',background:'var(--muted)',border:'none',borderRadius:8,padding:'7px 0',cursor:'pointer',transition:'background 0.15s'}}
-                          onMouseEnter={e=>e.currentTarget.style.background='var(--border)'}
-                          onMouseLeave={e=>e.currentTarget.style.background='var(--muted)'}>
-                          <ArrowRight size={12}/>Move to {STAGES[STAGES.indexOf(stage)+1]}
-                        </button>
+                      {/* Move between columns — back as well as forward */}
+                      {(!isFirst||!isLast)&&(
+                        <div style={{marginTop:10,display:'flex',gap:6}}>
+                          {!isFirst&&(
+                            <button onClick={e=>{e.stopPropagation();goBack(deal);}} title={`Back to ${prevStage}`}
+                              style={{flex:isLast?1:'0 0 auto',display:'flex',alignItems:'center',justifyContent:'center',gap:4,fontSize:12,fontWeight:500,color:'var(--muted-fg)',background:'var(--muted)',border:'none',borderRadius:8,padding:isLast?'7px 0':'7px 10px',cursor:'pointer',transition:'background 0.15s'}}
+                              onMouseEnter={e=>e.currentTarget.style.background='var(--border)'}
+                              onMouseLeave={e=>e.currentTarget.style.background='var(--muted)'}>
+                              <ArrowLeft size={12}/>{isLast?`Back to ${prevStage}`:''}
+                            </button>
+                          )}
+                          {!isLast&&(
+                            <button onClick={e=>{e.stopPropagation();advance(deal);}}
+                              style={{flex:1,display:'flex',alignItems:'center',justifyContent:'center',gap:4,fontSize:12,fontWeight:500,color:'var(--muted-fg)',background:'var(--muted)',border:'none',borderRadius:8,padding:'7px 0',cursor:'pointer',transition:'background 0.15s'}}
+                              onMouseEnter={e=>e.currentTarget.style.background='var(--border)'}
+                              onMouseLeave={e=>e.currentTarget.style.background='var(--muted)'}>
+                              <ArrowRight size={12}/>Move to {STAGES[STAGES.indexOf(stage)+1]}
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
                   );

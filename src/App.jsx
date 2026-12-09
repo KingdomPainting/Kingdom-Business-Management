@@ -2763,24 +2763,26 @@ function usePaintSettings(){
     })();
   },[]);
 
+  // Goes through supaFetch so an expired access token is refreshed and the
+  // request retried, and so the demo account saves locally instead of failing.
+  // A raw fetch here meant a page left open past the token's hour simply
+  // reported "Save failed".
   const save = useCallback(async(overrides={})=>{
     try{
-      if(!_session?.access_token||!_session?.user?.id) return false;
-      const uid = _session.user.id;
-      const token = _session.access_token;
+      if(isDemo()){
+        await supaFetch('/rest/v1/paint_settings','POST',null,'resolution=merge-duplicates,return=minimal');
+        return true;
+      }
+      if(!_session?.user?.id) return false;
       const body = {
-        user_id: uid,
+        user_id: _session.user.id,
         data: overrides.data || {paints, ceilPaints, primers, colours, swColours, supplies},
         labour: overrides.labour || labour,
         standards: overrides.standards || standards,
         updated_at: new Date().toISOString(),
       };
-      const res = await fetch(`${SUPA_URL}/rest/v1/paint_settings?on_conflict=user_id`,{
-        method:'POST',
-        headers:{'apikey':SUPA_KEY,'Authorization':`Bearer ${token}`,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=minimal'},
-        body:JSON.stringify(body),
-      });
-      return res.ok;
+      await supaFetch('/rest/v1/paint_settings?on_conflict=user_id','POST',body,'resolution=merge-duplicates,return=minimal');
+      return true;
     }catch(e){console.warn('usePaintSettings save error:',e);return false;}
   },[paints,ceilPaints,primers,colours,swColours,supplies,standards,labour]);
 

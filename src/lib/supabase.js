@@ -18,13 +18,13 @@ const _authListeners = new Set();
 export function onAuthChange(fn){ _authListeners.add(fn); return ()=>_authListeners.delete(fn); }
 export function setSession(s){ _session = s; _authListeners.forEach(fn=>fn(s)); }
 
-export function supaHeaders(){
+export function supaHeaders(prefer){
   const token = _session?.access_token || SUPA_KEY;
   return {
     'apikey': SUPA_KEY,
     'Authorization': `Bearer ${token}`,
     'Content-Type': 'application/json',
-    'Prefer': 'return=representation',
+    'Prefer': prefer || 'return=representation',
   };
 }
 
@@ -40,10 +40,12 @@ function refreshOnce(){
   return _refreshInFlight;
 }
 
-export async function supaFetch(path, method='GET', body=null){
+// `prefer` overrides the Prefer header, for upserts that need
+// resolution=merge-duplicates rather than the default return=representation.
+export async function supaFetch(path, method='GET', body=null, prefer=null){
   if(isDemo()) return demoFetch(path, method, body);
   const doFetch = ()=>{
-    const opts = { method, headers: supaHeaders() };
+    const opts = { method, headers: supaHeaders(prefer) };
     if(body) opts.body = JSON.stringify(body);
     return fetch(SUPA_URL + path, opts);
   };
